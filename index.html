@@ -115,6 +115,7 @@ const styles={
 'Kadongo Kamu':[105,'0 8','','0 2 4 6 8 10 12 14','3 7 11 15','0 6 8','3 11','5 13 14'],
 'Afrobeat':[110,'0 7 10','4 12','0 2 4 6 8 10 11 12 14','3 6 14','0','6','11'],
 'Dancehall':[95,'0 4 8 12','3 6 11 14','0 2 4 6 8 10 12 14','7 15','0','8',''],
+'Love Groove':[92,'0 4 8 12','3 6 11 14','0 2 4 6 8 10 12 14','7 15','','','',{2:64,5:67,10:65,13:62},{0:36,3:36,6:43,8:41,11:41,14:43}],
 'R&B':[80,'0 7 10','4 12','0 2 4 6 8 10 12 14 15','','0','6','11']};
 const $=id=>document.getElementById(id);
 let pat,vol=names.map(()=>.7),step=0,timer,next,ctx,noise;
@@ -142,7 +143,7 @@ order.forEach((x,i)=>{const b=document.createElement('span');b.textContent=(i+1)
 function arrange(d){pats={};for(const k in d.pats||{})pats[k]=fix(d.pats[k]);order=d.order||[];sec=d.sec||'Verse';$('sec').value=sec;showOrder()}
 function save(){pats[sec]=pat;try{localStorage.beat=JSON.stringify(data())}catch(e){}}
 function paint(){cells.forEach((r,i)=>r.forEach((c,s)=>{c.classList.toggle('on',!!pat[i][s]);c.setAttribute('aria-pressed',!!pat[i][s]);if(i>6)c.textContent=pat[i][s]?keys[pat[i][s]%12]:''}));$('out').value=$('bpm').value;draw()}
-function load(n){const d=styles[n];$('bpm').value=d[0];pat=names.map((_,i)=>{const h=d[i+1]?d[i+1].split(' ').map(Number):[];return i>6&&pat?[...pat[i]]:Array.from({length:16},(_,s)=>h.includes(s))});paint();save()}
+function load(n){const d=styles[n];$('bpm').value=d[0];pat=names.map((_,i)=>{const h=typeof d[i+1]=='string'&&d[i+1]?d[i+1].split(' ').map(Number):[];if(i>6&&d[i+1])return Array.from({length:16},(_,s)=>d[i+1][s]||false);return i>6&&pat?[...pat[i]]:Array.from({length:16},(_,s)=>h.includes(s))});paint();save()}
 names.forEach((n,i)=>{
 const t=document.createElement('div');t.className='track';
 t.innerHTML=`<div class="head"><b>${n}</b><input type="range" min="0" max="1" step=".05" aria-label="${n} volume"></div><div class="steps"></div>`;
