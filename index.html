@@ -54,7 +54,7 @@ body{padding-bottom:110px}
 :root[data-theme=light] .head b{color:inherit}
 #transport{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:center;align-items:center;gap:20px;background:var(--panel,#1e1c28);border-top:1px solid var(--beat);padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px))}
 #transport #rec{background:#e5342b;color:#fff;border-radius:40px;padding:18px}
-body:not(.edit) main>:not(h1):not(#view):not(#timeline):not(#ref){display:none}
+body:not(.edit) main>:not(h1):not(#view):not(#timeline):not(#ref):not(#back){display:none}
 body.edit #timeline{display:none}
 :root[data-theme=dark]{--bg:#000;--panel:#15151a}
 #view{margin-bottom:8px}
@@ -73,6 +73,7 @@ body.edit #timeline{display:none}
 <body>
 <main>
 <h1>Mr.update-music-maker</h1>
+<button id="back" hidden>← Back</button>
 <button id="view">Edit beats and tools</button>
 <div id="ref"><label>Play a song from my device <input id="refFile" type="file" accept="audio/*"></label><audio id="player" controls></audio><button id="split">Separate voice and music</button><button id="getVoice" hidden>Download voice</button><button id="getMusic" hidden>Download music</button><span id="status"></span><label><input id="over" type="checkbox"> Sing over this song instead of the beat</label><label>Fix late voice <input id="nudge" type="range" min="0" max="0.5" step="0.02" value="0.1"></label><button id="mix">Export song + voice</button>
 <fieldset style="width:100%"><legend>Trim a saved recording</legend>
@@ -154,7 +155,7 @@ if(P&&P[i])for(let k=0;k<64;k++){const v=P[i][k%16];if(v)m+=`<rect x="${k}" y="$
 h+=`<span class="clip${m||(!P&&sung)?'':' none'}"><svg viewBox="0 0 64 10" preserveAspectRatio="none">${!P&&sung?'<rect x="0" y="4" width="64" height="2"/>':m}</svg></span>`});
 h+='</span></button>'});
 t.innerHTML=h;t.querySelectorAll('.row').forEach(r=>r.onclick=()=>view(true))}
-function view(edit){document.body.classList.toggle('edit',edit);$('view').textContent=edit?'Back to timeline':'Edit beats and tools'}
+function view(edit){if(edit&&!history.state)history.pushState(1,'');document.body.classList.toggle('edit',edit);$('back').hidden=!edit&&!$('over').checked;$('view').textContent=edit?'Back to timeline':'Edit beats and tools'}
 function boost(b){let m=0;for(let c=0;c<b.numberOfChannels;c++)for(const x of b.getChannelData(c))m=Math.max(m,Math.abs(x));
 if(m>.005)for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<d.length;i++)d[i]*=.9/m}return m}
 function showOrder(){const o=$('order');o.textContent=order.length?'':'Song timeline: empty (add parts, 4 bars each)';
@@ -248,12 +249,16 @@ function theme(t){document.documentElement.setAttribute('data-theme',t);$('theme
 $('theme').onclick=()=>theme(document.documentElement.getAttribute('data-theme')=='light'?'dark':'light');
 let chosen='dark';try{chosen=localStorage.theme||'dark'}catch(e){}theme(chosen);
 const dock=document.createElement('div');dock.id='transport';dock.append($('play'),$('rec'),$('bpm').parentNode);document.body.append(dock);
-$('view').onclick=()=>view(!document.body.classList.contains('edit'));
+$('view').onclick=()=>{if(document.body.classList.contains('edit'))goBack();else view(true)};
+function goBack(){if(history.state)history.back();else leave()}
+function leave(){if(timer)$('play').onclick();if(document.body.classList.contains('edit')){view(false);if($('over').checked)history.pushState(1,'')}else{$('over').checked=false;$('back').hidden=true}draw()}
+addEventListener('popstate',leave);$('back').onclick=goBack;
+const mixer=document.createElement('div');mixer.style.cssText='display:flex;flex-wrap:wrap;gap:14px;width:100%';mixer.append($('vvol').parentNode,$('echo').parentNode,$('reverb').parentNode);$('ref').append(mixer);
 $('song').onchange=draw;
 $('refFile').onchange=e=>{const f=e.target.files[0];if(timer)$('play').onclick();backing=null;$('over').checked=false;if(f){$('player').src=URL.createObjectURL(f);$('over').checked=true;$('over').onchange()}};
 $('over').onchange=async()=>{if(timer)$('play').onclick();if(!$('over').checked){draw();return}const f=$('refFile').files[0];
 if(!f){$('over').checked=false;$('status').textContent='Choose a song first';return}
-$('player').pause();$('status').textContent='Loading song…';try{audio();backing=await ctx.decodeAudioData(await f.arrayBuffer());$('status').textContent='Ready to sing';stopAt=backing.duration;view(false);draw()}catch(x){$('over').checked=false;$('status').textContent='Cannot read this song'}};
+$('player').pause();$('status').textContent='Loading song…';try{audio();backing=await ctx.decodeAudioData(await f.arrayBuffer());$('status').textContent='Ready to sing';if(!history.state)history.pushState(1,'');stopAt=backing.duration;view(false);draw()}catch(x){$('over').checked=false;$('status').textContent='Cannot read this song'}};
 let stopAt=0;
 $('mix').onclick=async()=>{if(!voice||!backing||!$('over').checked){$('status').textContent='Tick Sing over this song and record your voice first';return}
 $('status').textContent='Mixing…';const live=ctx,rate=live.sampleRate,off=new OfflineAudioContext(2,Math.ceil(stopAt*rate),rate);
