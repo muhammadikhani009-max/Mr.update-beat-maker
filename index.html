@@ -28,12 +28,30 @@ button,select{font:inherit;color:var(--fg);background:var(--pad);border:0;border
 .steps button.on{background:var(--on)}
 .steps button.now{outline:3px solid var(--hi)}
 input{accent-color:var(--on)}
+
+:root,:root[data-theme=light],:root:not([data-theme=light]){color-scheme:dark;--bg:#15141c;--fg:#eeecf6;--pad:#2a2836;--beat:#38354a;--on:#8b6cf0;--hi:#f2b705}
+h1{font-size:1.3rem;border-bottom:1px solid var(--beat);padding-bottom:10px}
+main>.bar{background:var(--panel,#1e1c28);padding:8px 10px;border-radius:10px;margin-bottom:8px}
+#play{border-radius:24px}
+.track{background:var(--panel,#1e1c28);border-left:6px solid var(--c);border-radius:8px;padding:6px 8px}
+.steps button.on{background:var(--c)}
+#grid .track:nth-child(1){--c:#f0655a}
+#grid .track:nth-child(2){--c:#f29b38}
+#grid .track:nth-child(3){--c:#e6cf45}
+#grid .track:nth-child(4){--c:#5cc98a}
+#grid .track:nth-child(5){--c:#3fc1c9}
+#grid .track:nth-child(6){--c:#4f9cf0}
+#grid .track:nth-child(7){--c:#7f86f5}
+#grid .track:nth-child(8){--c:#b274ee}
+#grid .track:nth-child(9){--c:#ec6bb0}
+:root[data-theme=light]{color-scheme:light;--bg:#fff;--fg:#1c1b24;--pad:#e6e4ee;--beat:#cfccdc;--panel:#f4f3f8}
 </style>
 </head>
 <body>
 <main>
 <h1>Ugandan Beat Maker</h1>
 <div class="bar">
+<button id="theme">White mode</button>
 <button id="play">Play</button>
 <select id="style" aria-label="Rhythm"></select>
 <button id="clear">Clear</button>
@@ -167,6 +185,9 @@ names.forEach(async(_,i)=>{const b=await bring('s'+i);if(b&&!own[i]){own[i]=b;lo
 bring('voice').then(b=>{if(b&&!voice){voice=b;$('rec').textContent='Record again'}});
 let sure;$('forget').onclick=async()=>{if(!sure){sure=true;$('forget').textContent='Tap again to remove';setTimeout(()=>{sure=false;$('forget').textContent='Remove sounds and voice'},3000);return}
 await db('readwrite',a=>a.clear()).catch(()=>{});location.reload()};
+function theme(t){document.documentElement.setAttribute('data-theme',t);$('theme').textContent=t=='light'?'Dark mode':'White mode';try{localStorage.theme=t}catch(e){}}
+$('theme').onclick=()=>theme(document.documentElement.getAttribute('data-theme')=='light'?'dark':'light');
+let chosen='dark';try{chosen=localStorage.theme||'dark'}catch(e){}theme(chosen);
 showOrder();
 let kept;try{kept=localStorage.beat}catch(e){}
 load('Kidandali');
