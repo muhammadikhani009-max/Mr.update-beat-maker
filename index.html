@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ugandan Beat Maker</title>
+<meta name="claude:search" content="A simple beat maker, or drum machine, with a 16-step sequencer. Tap squares to build patterns, try starting rhythms inspired by Kidandali, Kadongo Kamu, Afrobeat and dancehall, and set tempo and volume. All sounds are synthesized.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:light;--bg:#eef2ee;--fg:#14231c;--pad:#d3dcd4;--beat:#bccabf;--on:#c3271f;--hi:#f2b705;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#101c17;--fg:#e8efe9;--pad:#213329;--beat:#2f483a;--on:#e8483d}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101c17;--fg:#e8efe9;--pad:#213329;--beat:#2f483a;--on:#e8483d}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif}
+main{max-width:900px;margin:auto}
+h1{margin:0 0 12px;font-size:1.6rem}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+button,select{font:inherit;color:var(--fg);background:var(--pad);border:0;border-radius:6px;padding:10px 14px}
+#play{background:var(--hi);color:#14231c;font-weight:700;min-width:90px}
+.track{margin:14px 0}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.head input{width:45%}
+.steps{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+@media(min-width:700px){.steps{grid-template-columns:repeat(16,1fr)}}
+.steps button{height:38px;padding:0}
+.steps button.b{background:var(--beat)}
+.steps button.on{background:var(--on)}
+.steps button.now{outline:3px solid var(--hi)}
+input{accent-color:var(--on)}
+</style>
+</head>
+<body>
+<main>
+<h1>Ugandan Beat Maker</h1>
+<div class="bar">
+<button id="play">Play</button>
+<select id="style" aria-label="Rhythm"></select>
+<button id="clear">Clear</button>
+<label>Tempo <output id="out"></output> <input id="bpm" type="range" min="60" max="180"></label>
+</div>
+<div id="grid"></div>
+</main>
+<script>
+const names=['Kick','Snare','Hi-hat','Engalabi drum','Amadinda low','Amadinda middle','Amadinda high'];
+const styles={
+'Kidandali':[128,'0 4 8 12','4 12','2 6 10 14','3 6 11 14','0 10','3 8','6 14'],
+'Kadongo Kamu':[105,'0 8','','0 2 4 6 8 10 12 14','3 7 11 15','0 6 8','3 11','5 13 14'],
+'Afrobeat':[110,'0 7 10','4 12','0 2 4 6 8 10 11 12 14','3 6 14','0','6','11'],
+'Dancehall':[95,'0 4 8 12','3 6 11 14','0 2 4 6 8 10 12 14','7 15','0','8','']};
+const $=id=>document.getElementById(id);
+let pat,vol=names.map(()=>.7),step=0,timer,next,ctx,noise;
+const cells=[];
+function save(){try{localStorage.beat=JSON.stringify({pat,vol,bpm:$('bpm').value})}catch(e){}}
+function paint(){cells.forEach((r,i)=>r.forEach((c,s)=>{c.classList.toggle('on',pat[i][s]);c.setAttribute('aria-pressed',pat[i][s])}));$('out').value=$('bpm').value}
+function load(n){const d=styles[n];$('bpm').value=d[0];pat=names.map((_,i)=>{const h=d[i+1]?d[i+1].split(' ').map(Number):[];return Array.from({length:16},(_,s)=>h.includes(s))});paint();save()}
+names.forEach((n,i)=>{
+const t=document.createElement('div');t.className='track';
+t.innerHTML=`<div class="head"><b>${n}</b><input type="range" min="0" max="1" step=".05" aria-label="${n} volume"></div><div class="steps"></div>`;
+const v=t.querySelector('input');v.oninput=()=>{vol[i]=+v.value;save()};
+cells[i]=Array.from({length:16},(_,s)=>{const b=document.createElement('button');if(s%4==0)b.className='b';b.setAttribute('aria-label',n+' step '+(s+1));b.onclick=()=>{pat[i][s]=!pat[i][s];paint();save()};t.lastChild.append(b);return b});
+$('grid').append(t)});
+function hit(i,t){
+if(!vol[i])return;
+const g=ctx.createGain(),len=[.3,.18,.05,.25,.5,.45,.4][i];
+g.gain.setValueAtTime(vol[i]*[1,.5,.25,.7,.5,.45,.4][i],t);g.gain.exponentialRampToValueAtTime(.001,t+len);g.connect(ctx.destination);
+let src;
+if(i==1||i==2){src=ctx.createBufferSource();src.buffer=noise;const f=ctx.createBiquadFilter();f.type='highpass';f.frequency.value=i==1?1500:7000;src.connect(f);f.connect(g)}
+else{src=ctx.createOscillator();const hz=[150,0,0,330,262,330,392][i];src.frequency.setValueAtTime(hz,t);if(i<4)src.frequency.exponentialRampToValueAtTime(i?180:45,t+len);if(i>3)src.type='triangle';src.connect(g)}
+src.start(t);src.stop(t+len)}
+function tick(){while(next<ctx.currentTime+.1){const s=step;pat.forEach((r,i)=>r[s]&&hit(i,next));setTimeout(()=>{if(timer)cells.forEach(r=>r.forEach((c,x)=>c.classList.toggle('now',x==s)))},(next-ctx.currentTime)*1000);next+=15/$('bpm').value;step=(s+1)%16}}
+$('play').onclick=()=>{
+if(timer){clearInterval(timer);timer=0;$('play').textContent='Play';cells.flat().forEach(c=>c.classList.remove('now'));return}
+if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();noise=ctx.createBuffer(1,ctx.sampleRate/2,ctx.sampleRate);const d=noise.getChannelData(0);for(let k=0;k<d.length;k++)d[k]=Math.random()*2-1}
+ctx.resume();step=0;next=ctx.currentTime+.05;timer=setInterval(tick,25);$('play').textContent='Stop'};
+Object.keys(styles).forEach(n=>$('style').add(new Option(n)));
+$('style').onchange=e=>load(e.target.value);
+$('bpm').oninput=()=>{paint();save()};
+$('clear').onclick=()=>{pat=names.map(()=>Array(16).fill(false));paint();save()};
+load('Kidandali');
+try{const s=JSON.parse(localStorage.beat);if(s){pat=s.pat;vol=s.vol;$('bpm').value=s.bpm;paint()}}catch(e){}
+document.querySelectorAll('.head input').forEach((v,i)=>v.value=vol[i]);
+</script>
+</body>
+</html>
