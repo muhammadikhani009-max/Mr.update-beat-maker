@@ -90,6 +90,9 @@ body.edit #timeline{display:none}
 </div>
 <div class="bar">
 <button id="rec">Record voice</button>
+<label>Voice style <select id="style2"><option>Clean</option><option>Warm</option><option>Bright</option><option>Radio</option></select></label>
+<label>Voice volume <input id="vvol" type="range" min="0" max="2.5" step="0.1" value="1.2"></label>
+<label><input id="noise" type="checkbox" checked> Reduce noise</label>
 <label>Echo <input id="echo" type="range" min="0" max="0.7" step="0.05" value="0.35"></label>
 <label>Reverb <input id="reverb" type="range" min="0" max="0.8" step="0.05" value="0.25"></label>
 </div>
@@ -105,6 +108,7 @@ body.edit #timeline{display:none}
 </div>
 <div id="keys"></div>
 <div class="bar"><button id="forget">Remove sounds and voice</button></div>
+<div class="bar" id="fx">Sound effects:</div>
 <div id="grid"></div>
 </main>
 <script>
@@ -187,14 +191,18 @@ let voice,singing,recorder,backing,band;
 function sing(t){
 if(!voice)return;const a=ctx.createBufferSource(),out=ctx.createGain(),d=ctx.createDelay(2),wet=ctx.createGain(),back=ctx.createGain();
 a.buffer=voice;d.delayTime.value=60/$('bpm').value;wet.gain.value=$('echo').value;back.gain.value=$('echo').value*.8;
-a.connect(out);a.connect(d);d.connect(wet);wet.connect(out);d.connect(back);back.connect(d);out.connect(ctx.destination);
+const low=ctx.createBiquadFilter(),tone=ctx.createBiquadFilter(),comp=ctx.createDynamicsCompressor(),tail=ctx.createGain(),kind=$('style2').value;
+low.type='highpass';low.frequency.value=kind=='Radio'?400:90;
+if(kind=='Warm'){tone.type='lowshelf';tone.frequency.value=300;tone.gain.value=5}else if(kind=='Bright'){tone.type='highshelf';tone.frequency.value=4000;tone.gain.value=6}else if(kind=='Radio'){tone.type='lowpass';tone.frequency.value=3000}else{tone.type='peaking';tone.gain.value=0}
+comp.threshold.value=-24;comp.ratio.value=4;comp.attack.value=.005;comp.release.value=.2;tail.gain.value=$('vvol').value;
+a.connect(low);low.connect(tone);tone.connect(comp);comp.connect(tail);tail.connect(out);tail.connect(d);d.connect(wet);wet.connect(out);d.connect(back);back.connect(d);out.connect(ctx.destination);
 const room=ctx.createConvolver(),amt=ctx.createGain(),ir=ctx.createBuffer(2,ctx.sampleRate*2,ctx.sampleRate);
 for(let c=0;c<2;c++){const x=ir.getChannelData(c);for(let k=0;k<x.length;k++)x[k]=(Math.random()*2-1)*(1-k/x.length)**3}
-room.buffer=ir;amt.gain.value=$('reverb').value;a.connect(room);room.connect(amt);amt.connect(out);a.start(t,+$('nudge').value);return {a,out}}
+room.buffer=ir;amt.gain.value=$('reverb').value;tail.connect(room);room.connect(amt);amt.connect(out);a.start(t,+$('nudge').value);return {a,out}}
 $('rec').onclick=async()=>{
 if(recorder){recorder.stop();return}
 $('rec').disabled=true;
-try{const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false}});audio();
+try{const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:$('noise').checked}});audio();
 if(timer)$('play').onclick();
 const parts=[],r=new MediaRecorder(mic);
 r.ondataavailable=e=>parts.push(e.data);
@@ -258,6 +266,15 @@ try{audio();const a=await ctx.decodeAudioData(await f.arrayBuffer());if(a.number
 const r=await separate(a.getChannelData(0),a.getChannelData(1),a.sampleRate),v=wavFile(r.voice,a.sampleRate),m=wavFile(r.music,a.sampleRate);
 $('getVoice').onclick=()=>download(v,'voice.wav');$('getMusic').onclick=()=>download(m,'music.wav');$('getVoice').hidden=$('getMusic').hidden=false;$('status').textContent='Ready'}}
 catch(e){$('status').textContent='Could not separate this file'}$('split').disabled=false};
+function effect(name){audio();ctx.resume();const t=ctx.currentTime,g=ctx.createGain();g.connect(ctx.destination);
+const tone=(type,from,to,len,vol)=>{const o=ctx.createOscillator(),v=ctx.createGain();o.type=type;o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+len);v.gain.setValueAtTime(vol,t);v.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(v);v.connect(g);o.start(t);o.stop(t+len)};
+const hiss=(at,len,hz,vol)=>{const o=ctx.createBufferSource(),f=ctx.createBiquadFilter(),v=ctx.createGain();o.buffer=noise;o.loop=true;f.type='bandpass';f.frequency.value=hz;v.gain.setValueAtTime(vol,t+at);v.gain.exponentialRampToValueAtTime(.001,t+at+len);o.connect(f);f.connect(v);v.connect(g);o.start(t+at);o.stop(t+at+len)};
+if(name=='Clap')[0,.015,.03].forEach(x=>hiss(x,.12,1500,.8));
+if(name=='Air horn')[440,554,659].forEach(h=>tone('sawtooth',h,h*.98,1,.18));
+if(name=='Siren')for(let k=0;k<2;k++){const o=ctx.createOscillator();o.type='square';g.gain.value=.12;o.frequency.setValueAtTime(600,t+k);o.frequency.linearRampToValueAtTime(1200,t+k+.5);o.frequency.linearRampToValueAtTime(600,t+k+1);o.connect(g);o.start(t+k);o.stop(t+k+1)}
+if(name=='Riser')tone('sawtooth',100,2000,2,.2);
+if(name=='Bass drop')tone('sine',160,30,1.5,.9)}
+['Clap','Air horn','Siren','Riser','Bass drop'].forEach(n=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>effect(n);$('fx').append(b)});
 showOrder();
 let kept;try{kept=localStorage.beat}catch(e){}
 load('Kidandali');
