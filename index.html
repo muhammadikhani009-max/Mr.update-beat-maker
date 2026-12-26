@@ -54,11 +54,25 @@ body{padding-bottom:110px}
 :root[data-theme=light] .head b{color:inherit}
 #transport{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:center;align-items:center;gap:20px;background:var(--panel,#1e1c28);border-top:1px solid var(--beat);padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px))}
 #transport #rec{background:#e5342b;color:#fff;border-radius:40px;padding:18px}
+body:not(.edit) main>:not(h1):not(#view):not(#timeline){display:none}
+body.edit #timeline{display:none}
+:root[data-theme=dark]{--bg:#000;--panel:#15151a}
+#view{margin-bottom:8px}
+#timeline{position:relative}
+#timeline .row{display:grid;grid-template-columns:240px 1fr;width:100%;padding:0;margin-bottom:2px;background:var(--panel,#15151a);border-radius:0;text-align:left;height:64px;grid-template-rows:64px}
+.row b{color:var(--c);align-self:center;padding:0 12px}
+:root[data-theme=light] .row b{color:inherit}
+.lane{display:flex;gap:2px;height:64px;min-width:0}.clip{flex:1;min-width:0;height:64px;background:color-mix(in srgb,var(--c) 40%,#000);border-radius:6px}.clip.none{background:none}
+.clip svg{display:block;width:100%;height:100%;fill:var(--c)}
+#line{position:absolute;left:240px;right:0;top:0;bottom:0;pointer-events:none;z-index:2}
+#head{position:absolute;top:0;bottom:0;left:0;width:2px;background:var(--fg)}
 </style>
 </head>
 <body>
 <main>
 <h1>Ugandan Beat Maker</h1>
+<button id="view">Edit beats and tools</button>
+<div id="timeline"></div>
 <div class="bar">
 <button id="theme">White mode</button>
 <button id="play">Play</button>
@@ -112,11 +126,22 @@ async function bring(k){try{const b=await db('readonly',a=>a.get(k));if(!b)retur
 let pats={},order=[],sec='Verse',count=0;
 const data=()=>({pat,pats,order,sec,vol,bpm:$('bpm').value});
 const at=n=>$('song').checked&&order.length?pats[order[(n/64|0)%order.length]]||pat:pat;
+function draw(){const t=$('timeline');if(!t)return;
+const col=['#f0655a','#f29b38','#e6cf45','#5cc98a','#3fc1c9','#4f9cf0','#7f86f5','#b274ee','#ec6bb0','#ff4d4d'];
+const parts=$('song').checked&&order.length?order:[sec],sung=$('rec').textContent=='Record again';
+let h='<div id="line"><i id="head"></i></div>';
+[...names,'Vocals'].forEach((n,i)=>{h+=`<button class="row" style="--c:${col[i]}"><b>${n}</b><span class="lane">`;
+parts.forEach(x=>{const P=i<9?pats[x]||pat:null;let m='';
+if(P&&P[i])for(let k=0;k<64;k++){const v=P[i][k%16];if(v)m+=`<rect x="${k}" y="${i>6?8-(v%12)*.6:3}" width=".7" height="${i>6?1.5:4}"/>`}
+h+=`<span class="clip${m||(!P&&sung)?'':' none'}"><svg viewBox="0 0 64 10" preserveAspectRatio="none">${!P&&sung?'<rect x="0" y="4" width="64" height="2"/>':m}</svg></span>`});
+h+='</span></button>'});
+t.innerHTML=h;t.querySelectorAll('.row').forEach(r=>r.onclick=()=>view(true))}
+function view(edit){document.body.classList.toggle('edit',edit);$('view').textContent=edit?'Back to timeline':'Edit beats and tools'}
 function showOrder(){const o=$('order');o.textContent=order.length?'':'Song timeline: empty (add parts, 4 bars each)';
-order.forEach((x,i)=>{const b=document.createElement('span');b.textContent=(i+1)+'. '+x;b.className='block '+(['Intro','Verse','Chorus','Bridge','Outro'].includes(x)?x:'');o.append(b)})}
+order.forEach((x,i)=>{const b=document.createElement('span');b.textContent=(i+1)+'. '+x;b.className='block '+(['Intro','Verse','Chorus','Bridge','Outro'].includes(x)?x:'');o.append(b)});draw()}
 function arrange(d){pats={};for(const k in d.pats||{})pats[k]=fix(d.pats[k]);order=d.order||[];sec=d.sec||'Verse';$('sec').value=sec;showOrder()}
 function save(){pats[sec]=pat;try{localStorage.beat=JSON.stringify(data())}catch(e){}}
-function paint(){cells.forEach((r,i)=>r.forEach((c,s)=>{c.classList.toggle('on',!!pat[i][s]);c.setAttribute('aria-pressed',!!pat[i][s]);if(i>6)c.textContent=pat[i][s]?keys[pat[i][s]%12]:''}));$('out').value=$('bpm').value}
+function paint(){cells.forEach((r,i)=>r.forEach((c,s)=>{c.classList.toggle('on',!!pat[i][s]);c.setAttribute('aria-pressed',!!pat[i][s]);if(i>6)c.textContent=pat[i][s]?keys[pat[i][s]%12]:''}));$('out').value=$('bpm').value;draw()}
 function load(n){const d=styles[n];$('bpm').value=d[0];pat=names.map((_,i)=>{const h=d[i+1]?d[i+1].split(' ').map(Number):[];return i>6&&pat?[...pat[i]]:Array.from({length:16},(_,s)=>h.includes(s))});paint();save()}
 names.forEach((n,i)=>{
 const t=document.createElement('div');t.className='track';
@@ -171,11 +196,11 @@ if(timer)$('play').onclick();
 const parts=[],r=new MediaRecorder(mic);
 r.ondataavailable=e=>parts.push(e.data);
 r.onstop=async()=>{mic.getTracks().forEach(t=>t.stop());recorder=null;if(timer)$('play').onclick();
-try{const blob=new Blob(parts,{type:r.mimeType});voice=await ctx.decodeAudioData(await blob.arrayBuffer());$('rec').textContent='Record again';await keep('voice',blob)}catch(e){$('rec').textContent='Recording failed'}};
+try{const blob=new Blob(parts,{type:r.mimeType});voice=await ctx.decodeAudioData(await blob.arrayBuffer());$('rec').textContent='Record again';draw();await keep('voice',blob)}catch(e){$('rec').textContent='Recording failed'}};
 voice=null;r.start();recorder=r;$('play').onclick();$('rec').textContent='Stop recording'}
 catch(e){$('rec').textContent='Microphone blocked'}
 $('rec').disabled=false};
-function tick(){while(next<ctx.currentTime+.1){const s=step;const P=at(count++);P.forEach((r,i)=>r[s]&&hit(i,next,r[s]));setTimeout(()=>{if(timer)cur={p:P,s};if(timer)cells.forEach(r=>r.forEach((c,x)=>c.classList.toggle('now',x==s)))},(next-ctx.currentTime)*1000);next+=15/$('bpm').value;step=(s+1)%16}}
+function tick(){while(next<ctx.currentTime+.1){const s=step;const n=count,P=at(count++);P.forEach((r,i)=>r[s]&&hit(i,next,r[s]));setTimeout(()=>{if(timer)cur={p:P,s};const q=64*($('song').checked&&order.length?order.length:1),h=$('head');if(h&&timer)h.style.left=(n%q)/q*100+'%';if(timer)cells.forEach(r=>r.forEach((c,x)=>c.classList.toggle('now',x==s)))},(next-ctx.currentTime)*1000);next+=15/$('bpm').value;step=(s+1)%16}}
 $('play').onclick=()=>{
 if(timer){if(recorder)recorder.stop();if(singing){singing.a.stop();singing.out.disconnect();singing=null}clearInterval(timer);timer=0;$('play').textContent='Play';cells.flat().forEach(c=>c.classList.remove('now'));return}
 audio();
@@ -192,13 +217,15 @@ keys.forEach((k,x)=>{const b=document.createElement('button');b.textContent=k;if
 b.onclick=()=>{key=x;[...$('keys').children].forEach(c=>c.classList.toggle('sel',c==b));audio();ctx.resume();const i=+$('inst').value,n=(i==7?60:36)+x;hit(i,ctx.currentTime,n);
 if(timer&&cur&&$('write').checked){cur.p[i][cur.s]=n;paint();save()}};$('keys').append(b)});
 names.forEach(async(_,i)=>{const b=await bring('s'+i);if(b&&!own[i]){own[i]=b;loaders[i].textContent='Change sound'}});
-bring('voice').then(b=>{if(b&&!voice){voice=b;$('rec').textContent='Record again'}});
+bring('voice').then(b=>{if(b&&!voice){voice=b;$('rec').textContent='Record again';draw()}});
 let sure;$('forget').onclick=async()=>{if(!sure){sure=true;$('forget').textContent='Tap again to remove';setTimeout(()=>{sure=false;$('forget').textContent='Remove sounds and voice'},3000);return}
 await db('readwrite',a=>a.clear()).catch(()=>{});location.reload()};
 function theme(t){document.documentElement.setAttribute('data-theme',t);$('theme').textContent=t=='light'?'Dark mode':'White mode';try{localStorage.theme=t}catch(e){}}
 $('theme').onclick=()=>theme(document.documentElement.getAttribute('data-theme')=='light'?'dark':'light');
 let chosen='dark';try{chosen=localStorage.theme||'dark'}catch(e){}theme(chosen);
 const dock=document.createElement('div');dock.id='transport';dock.append($('play'),$('rec'),$('bpm').parentNode);document.body.append(dock);
+$('view').onclick=()=>view(!document.body.classList.contains('edit'));
+$('song').onchange=draw;
 showOrder();
 let kept;try{kept=localStorage.beat}catch(e){}
 load('Kidandali');
