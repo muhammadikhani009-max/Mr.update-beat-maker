@@ -43,6 +43,10 @@ input{accent-color:var(--on)}
 <button id="wav">Export WAV</button>
 <input id="file" type="file" accept=".json" hidden>
 </div>
+<div class="bar">
+<button id="rec">Record voice</button>
+<label>Echo <input id="echo" type="range" min="0" max="0.7" step="0.05" value="0.35"></label>
+</div>
 <div id="grid"></div>
 </main>
 <script>
@@ -85,18 +89,35 @@ function download(blob,name){const a=document.createElement('a');a.href=URL.crea
 $('saveSong').onclick=()=>download(new Blob([JSON.stringify({pat,vol,bpm:$('bpm').value})],{type:'application/json'}),'my-beat.json');
 $('openSong').onclick=()=>$('file').click();
 $('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(d.pat.length!=names.length||d.vol.length!=names.length||!d.pat.every(r=>r.length==16))throw 0;pat=d.pat;vol=d.vol;$('bpm').value=d.bpm;document.querySelectorAll('.head input').forEach((v,i)=>v.value=vol[i]);paint();save()}catch(x){$('openSong').textContent='Not a beat file'}e.target.value=''};
-$('wav').onclick=async()=>{audio();const live=ctx,len=15/$('bpm').value,rate=live.sampleRate,off=new OfflineAudioContext(1,Math.ceil((64*len+.6)*rate),rate);
-ctx=off;for(let n=0;n<64;n++)pat.forEach((r,i)=>r[n%16]&&hit(i,n*len));ctx=live;
+$('wav').onclick=async()=>{audio();const live=ctx,len=15/$('bpm').value,rate=live.sampleRate,N=voice?Math.max(64,Math.ceil(voice.duration/len/16)*16):64,off=new OfflineAudioContext(1,Math.ceil((N*len+(voice?24*len:.6))*rate),rate);
+ctx=off;sing(0);for(let n=0;n<N;n++)pat.forEach((r,i)=>r[n%16]&&hit(i,n*len));ctx=live;
 const d=(await off.startRendering()).getChannelData(0),peak=d.reduce((m,x)=>Math.max(m,Math.abs(x)),1),v=new DataView(new ArrayBuffer(44+d.length*2));
 const text=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
 text(0,'RIFF');v.setUint32(4,36+d.length*2,true);text(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);text(36,'data');v.setUint32(40,d.length*2,true);
 d.forEach((x,i)=>v.setInt16(44+i*2,x/peak*32767,true));
 download(new Blob([v],{type:'audio/wav'}),'my-beat.wav')};
+let voice,singing,recorder;
+function sing(t){
+if(!voice)return;const a=ctx.createBufferSource(),out=ctx.createGain(),d=ctx.createDelay(2),wet=ctx.createGain(),back=ctx.createGain();
+a.buffer=voice;d.delayTime.value=60/$('bpm').value;wet.gain.value=$('echo').value;back.gain.value=$('echo').value*.8;
+a.connect(out);a.connect(d);d.connect(wet);wet.connect(out);d.connect(back);back.connect(d);out.connect(ctx.destination);a.start(t);return {a,out}}
+$('rec').onclick=async()=>{
+if(recorder){recorder.stop();return}
+$('rec').disabled=true;
+try{const mic=await navigator.mediaDevices.getUserMedia({audio:true});audio();
+if(timer)$('play').onclick();
+const parts=[],r=new MediaRecorder(mic);
+r.ondataavailable=e=>parts.push(e.data);
+r.onstop=async()=>{mic.getTracks().forEach(t=>t.stop());recorder=null;if(timer)$('play').onclick();
+try{voice=await ctx.decodeAudioData(await new Blob(parts).arrayBuffer());$('rec').textContent='Record again'}catch(e){$('rec').textContent='Recording failed'}};
+voice=null;r.start();recorder=r;$('play').onclick();$('rec').textContent='Stop recording'}
+catch(e){$('rec').textContent='Microphone blocked'}
+$('rec').disabled=false};
 function tick(){while(next<ctx.currentTime+.1){const s=step;pat.forEach((r,i)=>r[s]&&hit(i,next));setTimeout(()=>{if(timer)cells.forEach(r=>r.forEach((c,x)=>c.classList.toggle('now',x==s)))},(next-ctx.currentTime)*1000);next+=15/$('bpm').value;step=(s+1)%16}}
 $('play').onclick=()=>{
-if(timer){clearInterval(timer);timer=0;$('play').textContent='Play';cells.flat().forEach(c=>c.classList.remove('now'));return}
+if(timer){if(recorder)recorder.stop();if(singing){singing.a.stop();singing.out.disconnect();singing=null}clearInterval(timer);timer=0;$('play').textContent='Play';cells.flat().forEach(c=>c.classList.remove('now'));return}
 audio();
-ctx.resume();step=0;next=ctx.currentTime+.05;timer=setInterval(tick,25);$('play').textContent='Stop'};
+ctx.resume();step=0;next=ctx.currentTime+.05;singing=sing(next);timer=setInterval(tick,25);$('play').textContent='Stop'};
 Object.keys(styles).forEach(n=>$('style').add(new Option(n)));
 $('style').onchange=e=>load(e.target.value);
 $('bpm').oninput=()=>{paint();save()};
