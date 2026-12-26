@@ -45,6 +45,15 @@ main>.bar{background:var(--panel,#1e1c28);padding:8px 10px;border-radius:10px;ma
 #grid .track:nth-child(8){--c:#b274ee}
 #grid .track:nth-child(9){--c:#ec6bb0}
 :root[data-theme=light]{color-scheme:light;--bg:#fff;--fg:#1c1b24;--pad:#e6e4ee;--beat:#cfccdc;--panel:#f4f3f8}
+body{padding-bottom:110px}
+#order{display:flex;gap:3px;overflow-x:auto;min-height:44px;padding:6px;background:var(--panel,#1e1c28);border-radius:8px}
+.block{flex:0 0 100px;padding:8px;border-radius:6px;color:#111;background:#5cc98a}
+.block.Intro{background:#4f9cf0}.block.Chorus{background:#f0655a}.block.Bridge{background:#b274ee}.block.Outro{background:#f29b38}
+.track{margin:2px 0;border-radius:0}
+.head{flex-wrap:wrap}.head b{color:var(--c);flex-basis:100%}.head input{width:55%}
+:root[data-theme=light] .head b{color:inherit}
+#transport{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:center;align-items:center;gap:20px;background:var(--panel,#1e1c28);border-top:1px solid var(--beat);padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px))}
+#transport #rec{background:#e5342b;color:#fff;border-radius:40px;padding:18px}
 </style>
 </head>
 <body>
@@ -103,7 +112,8 @@ async function bring(k){try{const b=await db('readonly',a=>a.get(k));if(!b)retur
 let pats={},order=[],sec='Verse',count=0;
 const data=()=>({pat,pats,order,sec,vol,bpm:$('bpm').value});
 const at=n=>$('song').checked&&order.length?pats[order[(n/64|0)%order.length]]||pat:pat;
-function showOrder(){$('order').textContent='Song: '+(order.join(' → ')||'empty (add parts, 4 bars each)')}
+function showOrder(){const o=$('order');o.textContent=order.length?'':'Song timeline: empty (add parts, 4 bars each)';
+order.forEach((x,i)=>{const b=document.createElement('span');b.textContent=(i+1)+'. '+x;b.className='block '+(['Intro','Verse','Chorus','Bridge','Outro'].includes(x)?x:'');o.append(b)})}
 function arrange(d){pats={};for(const k in d.pats||{})pats[k]=fix(d.pats[k]);order=d.order||[];sec=d.sec||'Verse';$('sec').value=sec;showOrder()}
 function save(){pats[sec]=pat;try{localStorage.beat=JSON.stringify(data())}catch(e){}}
 function paint(){cells.forEach((r,i)=>r.forEach((c,s)=>{c.classList.toggle('on',!!pat[i][s]);c.setAttribute('aria-pressed',!!pat[i][s]);if(i>6)c.textContent=pat[i][s]?keys[pat[i][s]%12]:''}));$('out').value=$('bpm').value}
@@ -188,6 +198,7 @@ await db('readwrite',a=>a.clear()).catch(()=>{});location.reload()};
 function theme(t){document.documentElement.setAttribute('data-theme',t);$('theme').textContent=t=='light'?'Dark mode':'White mode';try{localStorage.theme=t}catch(e){}}
 $('theme').onclick=()=>theme(document.documentElement.getAttribute('data-theme')=='light'?'dark':'light');
 let chosen='dark';try{chosen=localStorage.theme||'dark'}catch(e){}theme(chosen);
+const dock=document.createElement('div');dock.id='transport';dock.append($('play'),$('rec'),$('bpm').parentNode);document.body.append(dock);
 showOrder();
 let kept;try{kept=localStorage.beat}catch(e){}
 load('Kidandali');
