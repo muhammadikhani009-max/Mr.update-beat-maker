@@ -59,6 +59,7 @@ input{accent-color:var(--on)}
 <label><input id="write" type="checkbox"> Write notes while playing</label>
 </div>
 <div id="keys"></div>
+<div class="bar"><button id="forget">Remove sounds and voice</button></div>
 <div id="grid"></div>
 </main>
 <script>
@@ -74,7 +75,11 @@ const styles={
 'R&B':[80,'0 7 10','4 12','0 2 4 6 8 10 12 14 15','','0','6','11']};
 const $=id=>document.getElementById(id);
 let pat,vol=names.map(()=>.7),step=0,timer,next,ctx,noise;
-const cells=[],own=[];
+const cells=[],own=[],loaders=[];
+function db(mode,run){return new Promise((ok,no)=>{const o=indexedDB.open('beatmaker',1);o.onupgradeneeded=()=>o.result.createObjectStore('audio');o.onerror=()=>no(o.error);
+o.onsuccess=()=>{const tx=o.result.transaction('audio',mode),r=run(tx.objectStore('audio'));tx.oncomplete=()=>{o.result.close();ok(r.result)};tx.onerror=tx.onabort=()=>{o.result.close();no(tx.error)}}})}
+const keep=(k,v)=>db('readwrite',a=>a.put(v,k)).catch(()=>alert('Could not save this audio on your device'));
+async function bring(k){try{const b=await db('readonly',a=>a.get(k));if(!b)return;audio();return await ctx.decodeAudioData(await b.arrayBuffer())}catch(e){}}
 let pats={},order=[],sec='Verse',count=0;
 const data=()=>({pat,pats,order,sec,vol,bpm:$('bpm').value});
 const at=n=>$('song').checked&&order.length?pats[order[(n/64|0)%order.length]]||pat:pat;
@@ -91,8 +96,8 @@ cells[i]=Array.from({length:16},(_,s)=>{const b=document.createElement('button')
 const load1=document.createElement('button'),f=document.createElement('input');
 load1.textContent='Load sound';load1.setAttribute('aria-label','Load sound for '+n);f.type='file';f.accept='audio/*';f.hidden=true;
 load1.onclick=()=>f.click();
-f.onchange=async()=>{if(!f.files[0])return;try{audio();own[i]=await ctx.decodeAudioData(await f.files[0].arrayBuffer());load1.textContent='Change sound'}catch(e){load1.textContent='Cannot read file'}f.value=''};
-t.firstChild.insertBefore(load1,v);t.append(f);
+f.onchange=async()=>{if(!f.files[0])return;try{audio();const file=f.files[0];own[i]=await ctx.decodeAudioData(await file.arrayBuffer());load1.textContent='Change sound';await keep('s'+i,file)}catch(e){load1.textContent='Cannot read file'}f.value=''};
+loaders[i]=load1;t.firstChild.insertBefore(load1,v);t.append(f);
 $('grid').append(t)});
 function hit(i,t,n){
 if(!vol[i])return;
@@ -133,7 +138,7 @@ if(timer)$('play').onclick();
 const parts=[],r=new MediaRecorder(mic);
 r.ondataavailable=e=>parts.push(e.data);
 r.onstop=async()=>{mic.getTracks().forEach(t=>t.stop());recorder=null;if(timer)$('play').onclick();
-try{voice=await ctx.decodeAudioData(await new Blob(parts).arrayBuffer());$('rec').textContent='Record again'}catch(e){$('rec').textContent='Recording failed'}};
+try{const blob=new Blob(parts,{type:r.mimeType});voice=await ctx.decodeAudioData(await blob.arrayBuffer());$('rec').textContent='Record again';await keep('voice',blob)}catch(e){$('rec').textContent='Recording failed'}};
 voice=null;r.start();recorder=r;$('play').onclick();$('rec').textContent='Stop recording'}
 catch(e){$('rec').textContent='Microphone blocked'}
 $('rec').disabled=false};
@@ -153,6 +158,10 @@ $('undo').onclick=()=>{order.pop();showOrder();save()};
 keys.forEach((k,x)=>{const b=document.createElement('button');b.textContent=k;if(k[1])b.className='sharp';if(!x)b.classList.add('sel');
 b.onclick=()=>{key=x;[...$('keys').children].forEach(c=>c.classList.toggle('sel',c==b));audio();ctx.resume();const i=+$('inst').value,n=(i==7?60:36)+x;hit(i,ctx.currentTime,n);
 if(timer&&cur&&$('write').checked){cur.p[i][cur.s]=n;paint();save()}};$('keys').append(b)});
+names.forEach(async(_,i)=>{const b=await bring('s'+i);if(b&&!own[i]){own[i]=b;loaders[i].textContent='Change sound'}});
+bring('voice').then(b=>{if(b&&!voice){voice=b;$('rec').textContent='Record again'}});
+let sure;$('forget').onclick=async()=>{if(!sure){sure=true;$('forget').textContent='Tap again to remove';setTimeout(()=>{sure=false;$('forget').textContent='Remove sounds and voice'},3000);return}
+await db('readwrite',a=>a.clear()).catch(()=>{});location.reload()};
 showOrder();
 let kept;try{kept=localStorage.beat}catch(e){}
 load('Kidandali');
