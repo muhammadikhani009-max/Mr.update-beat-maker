@@ -47,6 +47,7 @@ input{accent-color:var(--on)}
 <div class="bar">
 <button id="rec">Record voice</button>
 <label>Echo <input id="echo" type="range" min="0" max="0.7" step="0.05" value="0.35"></label>
+<label>Reverb <input id="reverb" type="range" min="0" max="0.8" step="0.05" value="0.25"></label>
 </div>
 <div class="bar">
 <label>Editing <select id="sec"><option>Verse</option><option>Chorus</option></select></label>
@@ -129,7 +130,10 @@ let voice,singing,recorder;
 function sing(t){
 if(!voice)return;const a=ctx.createBufferSource(),out=ctx.createGain(),d=ctx.createDelay(2),wet=ctx.createGain(),back=ctx.createGain();
 a.buffer=voice;d.delayTime.value=60/$('bpm').value;wet.gain.value=$('echo').value;back.gain.value=$('echo').value*.8;
-a.connect(out);a.connect(d);d.connect(wet);wet.connect(out);d.connect(back);back.connect(d);out.connect(ctx.destination);a.start(t);return {a,out}}
+a.connect(out);a.connect(d);d.connect(wet);wet.connect(out);d.connect(back);back.connect(d);out.connect(ctx.destination);
+const room=ctx.createConvolver(),amt=ctx.createGain(),ir=ctx.createBuffer(2,ctx.sampleRate*2,ctx.sampleRate);
+for(let c=0;c<2;c++){const x=ir.getChannelData(c);for(let k=0;k<x.length;k++)x[k]=(Math.random()*2-1)*(1-k/x.length)**3}
+room.buffer=ir;amt.gain.value=$('reverb').value;a.connect(room);room.connect(amt);amt.connect(out);a.start(t);return {a,out}}
 $('rec').onclick=async()=>{
 if(recorder){recorder.stop();return}
 $('rec').disabled=true;
