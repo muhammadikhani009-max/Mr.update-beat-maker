@@ -73,7 +73,10 @@ body.edit #timeline{display:none}
 <main>
 <h1>Ugandan Beat Maker</h1>
 <button id="view">Edit beats and tools</button>
-<div id="ref"><label>Play a song from my device <input id="refFile" type="file" accept="audio/*"></label><audio id="player" controls></audio><button id="split">Separate voice and music</button><button id="getVoice" hidden>Download voice</button><button id="getMusic" hidden>Download music</button><span id="status"></span><label><input id="over" type="checkbox"> Sing over this song instead of the beat</label><label>Fix late voice <input id="nudge" type="range" min="0" max="0.5" step="0.02" value="0.1"></label><button id="mix">Export song + voice</button></div>
+<div id="ref"><label>Play a song from my device <input id="refFile" type="file" accept="audio/*"></label><audio id="player" controls></audio><button id="split">Separate voice and music</button><button id="getVoice" hidden>Download voice</button><button id="getMusic" hidden>Download music</button><span id="status"></span><label><input id="over" type="checkbox"> Sing over this song instead of the beat</label><label>Fix late voice <input id="nudge" type="range" min="0" max="0.5" step="0.02" value="0.1"></label><button id="mix">Export song + voice</button>
+<label>Move voice <input id="move" type="range" min="0" max="240" step="0.05" value="0"> <output id="moveO">0s</output></label>
+<label>Cut start <input id="trimA" type="range" min="0" max="60" step="0.05" value="0"></label>
+<label>Cut end <input id="trimB" type="range" min="0" max="60" step="0.05" value="0"></label></div>
 <div id="timeline"></div>
 <div class="bar">
 <button id="theme">White mode</button>
@@ -133,7 +136,7 @@ async function bring(k){try{const b=await db('readonly',a=>a.get(k));if(!b)retur
 let pats={},order=[],sec='Verse',count=0;
 const data=()=>({pat,pats,order,sec,vol,bpm:$('bpm').value});
 const at=n=>$('song').checked&&order.length?pats[order[(n/64|0)%order.length]]||pat:pat;
-function draw(){const t=$('timeline');if(!t)return;
+function draw(){const t=$('timeline');if(!t)return;if(window.songView&&window.songView(t))return;
 const col=['#f0655a','#f29b38','#e6cf45','#5cc98a','#3fc1c9','#4f9cf0','#7f86f5','#b274ee','#ec6bb0','#ff4d4d'];
 const parts=$('song').checked&&order.length?order:[sec],sung=$('rec').textContent=='Record again';
 let h='<div id="line"><i id="head"></i></div>';
@@ -198,7 +201,7 @@ comp.threshold.value=-24;comp.ratio.value=4;comp.attack.value=.005;comp.release.
 a.connect(low);low.connect(tone);tone.connect(comp);comp.connect(tail);tail.connect(out);tail.connect(d);d.connect(wet);wet.connect(out);d.connect(back);back.connect(d);out.connect(ctx.destination);
 const room=ctx.createConvolver(),amt=ctx.createGain(),ir=ctx.createBuffer(2,ctx.sampleRate*2,ctx.sampleRate);
 for(let c=0;c<2;c++){const x=ir.getChannelData(c);for(let k=0;k<x.length;k++)x[k]=(Math.random()*2-1)*(1-k/x.length)**3}
-room.buffer=ir;amt.gain.value=$('reverb').value;tail.connect(room);room.connect(amt);amt.connect(out);a.start(t,+$('nudge').value);return {a,out}}
+room.buffer=ir;amt.gain.value=$('reverb').value;tail.connect(room);room.connect(amt);amt.connect(out);const cut=+$('trimA').value+ +$('nudge').value;a.start(t+ +$('move').value,cut,Math.max(.01,a.buffer.duration-cut-+$('trimB').value));return {a,out}}
 $('rec').onclick=async()=>{
 if(recorder){recorder.stop();return}
 $('rec').disabled=true;
@@ -208,14 +211,14 @@ const parts=[],r=new MediaRecorder(mic);
 r.ondataavailable=e=>parts.push(e.data);
 r.onstop=async()=>{mic.getTracks().forEach(t=>t.stop());recorder=null;if(timer)$('play').onclick();
 try{const blob=new Blob(parts,{type:r.mimeType});voice=await ctx.decodeAudioData(await blob.arrayBuffer());$('rec').textContent='Record again';draw();await keep('voice',blob)}catch(e){$('rec').textContent='Recording failed'}};
-voice=null;r.start();recorder=r;$('play').onclick();$('rec').textContent='Stop recording'}
+voice=null;$('move').value=$('trimA').value=$('trimB').value=0;r.start();recorder=r;$('play').onclick();$('rec').textContent='Stop recording'}
 catch(e){$('rec').textContent='Microphone blocked'}
 $('rec').disabled=false};
 function tick(){while(next<ctx.currentTime+.1){const s=step;const n=count,P=at(count++);if(!($('over').checked&&backing))P.forEach((r,i)=>r[s]&&hit(i,next,r[s]));setTimeout(()=>{if(timer)cur={p:P,s};const q=64*($('song').checked&&order.length?order.length:1),h=$('head');if(h&&timer)h.style.left=(n%q)/q*100+'%';if(timer)cells.forEach(r=>r.forEach((c,x)=>c.classList.toggle('now',x==s)))},(next-ctx.currentTime)*1000);next+=15/$('bpm').value;step=(s+1)%16}}
 $('play').onclick=()=>{
 if(timer){if(band){band.stop();band=null}if(recorder)recorder.stop();if(singing){singing.a.stop();singing.out.disconnect();singing=null}clearInterval(timer);timer=0;$('play').textContent='Play';cells.flat().forEach(c=>c.classList.remove('now'));return}
 audio();
-ctx.resume();step=0;count=0;next=ctx.currentTime+.05;singing=sing(next);if($('over').checked&&backing){band=ctx.createBufferSource();band.buffer=backing;band.connect(ctx.destination);band.start(next)}timer=setInterval(tick,25);$('play').textContent='Stop'};
+ctx.resume();step=0;count=0;next=ctx.currentTime+.05;window.mark(next);singing=sing(next);if($('over').checked&&backing){band=ctx.createBufferSource();band.buffer=backing;band.connect(ctx.destination);band.start(next)}timer=setInterval(tick,25);$('play').textContent='Stop'};
 Object.keys(styles).forEach(n=>$('style').add(new Option(n)));
 $('style').onchange=e=>load(e.target.value);
 $('bpm').oninput=()=>{paint();save()};
@@ -238,11 +241,11 @@ const dock=document.createElement('div');dock.id='transport';dock.append($('play
 $('view').onclick=()=>view(!document.body.classList.contains('edit'));
 $('song').onchange=draw;
 $('refFile').onchange=e=>{const f=e.target.files[0];backing=null;$('over').checked=false;if(f)$('player').src=URL.createObjectURL(f)};
-$('over').onchange=async()=>{if(timer)$('play').onclick();if(!$('over').checked)return;const f=$('refFile').files[0];
+$('over').onchange=async()=>{if(timer)$('play').onclick();if(!$('over').checked){draw();return}const f=$('refFile').files[0];
 if(!f){$('over').checked=false;$('status').textContent='Choose a song first';return}
-$('player').pause();$('status').textContent='Loading song…';try{audio();backing=await ctx.decodeAudioData(await f.arrayBuffer());$('status').textContent='Ready to sing'}catch(x){$('over').checked=false;$('status').textContent='Cannot read this song'}};
+$('player').pause();$('status').textContent='Loading song…';try{audio();backing=await ctx.decodeAudioData(await f.arrayBuffer());$('status').textContent='Ready to sing';view(false);draw()}catch(x){$('over').checked=false;$('status').textContent='Cannot read this song'}};
 $('mix').onclick=async()=>{if(!voice||!backing||!$('over').checked){$('status').textContent='Tick Sing over this song and record your voice first';return}
-$('status').textContent='Mixing…';const live=ctx,rate=live.sampleRate,off=new OfflineAudioContext(2,Math.ceil((Math.max(backing.duration,voice.duration)+3)*rate),rate);
+$('status').textContent='Mixing…';const live=ctx,rate=live.sampleRate,off=new OfflineAudioContext(2,Math.ceil((Math.max(backing.duration,+$('move').value+voice.duration)+3)*rate),rate);
 const b=off.createBufferSource(),g=off.createGain();b.buffer=backing;g.gain.value=.8;b.connect(g);g.connect(off.destination);b.start(0);
 ctx=off;sing(0);ctx=live;const out=await off.startRendering(),ch=[out.getChannelData(0),out.getChannelData(1)];
 let peak=1;for(const c of ch)for(const x of c)peak=Math.max(peak,Math.abs(x));for(const c of ch)for(let i=0;i<c.length;i++)c[i]/=peak;
@@ -275,6 +278,17 @@ if(name=='Siren')for(let k=0;k<2;k++){const o=ctx.createOscillator();o.type='squ
 if(name=='Riser')tone('sawtooth',100,2000,2,.2);
 if(name=='Bass drop')tone('sine',160,30,1.5,.9)}
 ['Clap','Air horn','Siren','Riser','Bass drop'].forEach(n=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>effect(n);$('fx').append(b)});
+function wave(b,from,to){let h='';const d=b.getChannelData(0),a=Math.floor(from*b.sampleRate),z=Math.floor(to*b.sampleRate),w=Math.max(1,Math.floor((z-a)/300));
+for(let k=0;k<300;k++){let m=0;for(let i=a+k*w;i<Math.min(z,a+(k+1)*w);i+=8)m=Math.max(m,Math.abs(d[i]||0));h+=`<rect x="${k}" y="${5-m*5}" width=".8" height="${Math.max(.1,m*10)}"/>`}
+return `<svg viewBox="0 0 300 10" preserveAspectRatio="none">${h}</svg>`}
+window.songView=t=>{if(!$('over').checked||!backing)return false;const all=backing.duration,at=+$('move').value,A=+$('trimA').value,len=voice?Math.max(0,voice.duration-A-+$('trimB').value):0;$('moveO').value=at.toFixed(2)+'s';
+t.innerHTML=`<div id="line"><i id="head"></i></div><div class="row" style="--c:#3fc1c9"><b>Instrumental</b><span class="lane"><span class="clip">${wave(backing,0,all)}</span></span></div><div class="row" style="--c:#ff4d4d"><b>Your voice</b><span class="lane" style="position:relative;display:block">${len?`<span class="clip" id="vclip" style="position:absolute;left:${at/all*100}%;width:${len/all*100}%;cursor:grab;touch-action:none">${wave(voice,A,A+len)}</span>`:' Tap Record voice'}</span></div>`;
+const c=$('vclip');if(c&&len)c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);const x=e.clientX,w=c.parentNode.getBoundingClientRect().width,was=at;let now=at;
+c.onpointermove=m=>{now=Math.max(0,Math.min(all,was+(m.clientX-x)/w*all));c.style.left=now/all*100+'%'};c.onpointerup=()=>{if(timer)$('play').onclick();$('move').value=now;draw()}};
+return true};
+['move','trimA','trimB'].forEach(i=>$(i).onchange=()=>{if(timer)$('play').onclick();draw()});
+function follow(){const h=$('head');if(timer&&h&&backing&&$('over').checked)h.style.left=Math.max(0,Math.min(100,(ctx.currentTime-next0)/backing.duration*100))+'%';requestAnimationFrame(follow)}
+let next0=0;window.mark=t=>next0=t;requestAnimationFrame(follow);
 showOrder();
 let kept;try{kept=localStorage.beat}catch(e){}
 load('Kidandali');
