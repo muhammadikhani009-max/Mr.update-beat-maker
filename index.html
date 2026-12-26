@@ -21,7 +21,8 @@ button,select{font:inherit;color:var(--fg);background:var(--pad);border:0;border
 .head input{width:30%}.head button{padding:4px 8px}
 .steps{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
 @media(min-width:700px){.steps{grid-template-columns:repeat(16,1fr)}}
-.steps button{height:38px;padding:0}
+.steps button{height:38px;padding:0;font-size:12px}
+#keys{display:grid;grid-template-columns:repeat(12,1fr);gap:2px}#keys button{height:64px;padding:0;font-size:12px}#keys button.sharp{background:var(--fg);color:var(--bg)}#keys button.sel{outline:3px solid var(--hi)}
 .steps button.b{background:var(--beat)}
 .steps button.on{background:var(--on)}
 .steps button.now{outline:3px solid var(--hi)}
@@ -53,10 +54,18 @@ input{accent-color:var(--on)}
 </div>
 <p id="order"></p>
 <div class="bar"><label><input id="song" type="checkbox"> Play full song</label></div>
+<div class="bar">
+<label>Keyboard <select id="inst"><option value="7">Lead</option><option value="8">Bass</option></select></label>
+<label><input id="write" type="checkbox"> Write notes while playing</label>
+</div>
+<div id="keys"></div>
 <div id="grid"></div>
 </main>
 <script>
-const names=['Kick','Snare','Hi-hat','Engalabi drum','Amadinda low','Amadinda middle','Amadinda high'];
+const names=['Kick','Snare','Hi-hat','Engalabi drum','Amadinda low','Amadinda middle','Amadinda high','Lead keys','Bass'];
+const keys=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+let key=0,cur;
+const fix=p=>names.map((_,i)=>p[i]||Array(16).fill(false));
 const styles={
 'Kidandali':[128,'0 4 8 12','4 12','2 6 10 14','3 6 11 14','0 10','3 8','6 14'],
 'Kadongo Kamu':[105,'0 8','','0 2 4 6 8 10 12 14','3 7 11 15','0 6 8','3 11','5 13 14'],
@@ -70,23 +79,27 @@ let pats={},order=[],sec='Verse',count=0;
 const data=()=>({pat,pats,order,sec,vol,bpm:$('bpm').value});
 const at=n=>$('song').checked&&order.length?pats[order[(n/64|0)%order.length]]||pat:pat;
 function showOrder(){$('order').textContent='Song: '+(order.join(' → ')||'empty (add parts, 4 bars each)')}
-function arrange(d){pats=d.pats||{};order=d.order||[];sec=d.sec||'Verse';$('sec').value=sec;showOrder()}
+function arrange(d){pats={};for(const k in d.pats||{})pats[k]=fix(d.pats[k]);order=d.order||[];sec=d.sec||'Verse';$('sec').value=sec;showOrder()}
 function save(){pats[sec]=pat;try{localStorage.beat=JSON.stringify(data())}catch(e){}}
-function paint(){cells.forEach((r,i)=>r.forEach((c,s)=>{c.classList.toggle('on',pat[i][s]);c.setAttribute('aria-pressed',pat[i][s])}));$('out').value=$('bpm').value}
-function load(n){const d=styles[n];$('bpm').value=d[0];pat=names.map((_,i)=>{const h=d[i+1]?d[i+1].split(' ').map(Number):[];return Array.from({length:16},(_,s)=>h.includes(s))});paint();save()}
+function paint(){cells.forEach((r,i)=>r.forEach((c,s)=>{c.classList.toggle('on',!!pat[i][s]);c.setAttribute('aria-pressed',!!pat[i][s]);if(i>6)c.textContent=pat[i][s]?keys[pat[i][s]%12]:''}));$('out').value=$('bpm').value}
+function load(n){const d=styles[n];$('bpm').value=d[0];pat=names.map((_,i)=>{const h=d[i+1]?d[i+1].split(' ').map(Number):[];return i>6&&pat?[...pat[i]]:Array.from({length:16},(_,s)=>h.includes(s))});paint();save()}
 names.forEach((n,i)=>{
 const t=document.createElement('div');t.className='track';
 t.innerHTML=`<div class="head"><b>${n}</b><input type="range" min="0" max="1" step=".05" aria-label="${n} volume"></div><div class="steps"></div>`;
 const v=t.querySelector('input');v.oninput=()=>{vol[i]=+v.value;save()};
-cells[i]=Array.from({length:16},(_,s)=>{const b=document.createElement('button');if(s%4==0)b.className='b';b.setAttribute('aria-label',n+' step '+(s+1));b.onclick=()=>{pat[i][s]=!pat[i][s];paint();save()};t.querySelector('.steps').append(b);return b});
+cells[i]=Array.from({length:16},(_,s)=>{const b=document.createElement('button');if(s%4==0)b.className='b';b.setAttribute('aria-label',n+' step '+(s+1));b.onclick=()=>{const n=(i==7?60:36)+key;pat[i][s]=i>6?(pat[i][s]===n?false:n):!pat[i][s];paint();save()};t.querySelector('.steps').append(b);return b});
 const load1=document.createElement('button'),f=document.createElement('input');
 load1.textContent='Load sound';load1.setAttribute('aria-label','Load sound for '+n);f.type='file';f.accept='audio/*';f.hidden=true;
 load1.onclick=()=>f.click();
 f.onchange=async()=>{if(!f.files[0])return;try{audio();own[i]=await ctx.decodeAudioData(await f.files[0].arrayBuffer());load1.textContent='Change sound'}catch(e){load1.textContent='Cannot read file'}f.value=''};
 t.firstChild.insertBefore(load1,v);t.append(f);
 $('grid').append(t)});
-function hit(i,t){
+function hit(i,t,n){
 if(!vol[i])return;
+if(i>6){const g=ctx.createGain(),f=ctx.createBiquadFilter();let a;
+if(own[i]){a=ctx.createBufferSource();a.buffer=own[i];a.playbackRate.value=2**((n-(i==7?60:36))/12);g.gain.value=vol[i]}
+else{a=ctx.createOscillator();a.type=i==7?'triangle':'square';a.frequency.value=440*2**((n-69)/12);g.gain.setValueAtTime(vol[i]*(i==7?.5:.3),t);g.gain.exponentialRampToValueAtTime(.001,t+.35)}
+f.frequency.value=i==7?6000:600;a.connect(f);f.connect(g);g.connect(ctx.destination);a.start(t);if(!own[i])a.stop(t+.35);return}
 if(own[i]){const a=ctx.createBufferSource(),k=ctx.createGain();a.buffer=own[i];k.gain.value=vol[i];a.connect(k);k.connect(ctx.destination);a.start(t);return}
 const g=ctx.createGain(),len=[.3,.18,.05,.25,.5,.45,.4][i];
 g.gain.setValueAtTime(vol[i]*[1,.5,.25,.7,.5,.45,.4][i],t);g.gain.exponentialRampToValueAtTime(.001,t+len);g.connect(ctx.destination);
@@ -99,9 +112,9 @@ if(ctx)return;ctx=new (window.AudioContext||window.webkitAudioContext)();noise=c
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}
 $('saveSong').onclick=()=>download(new Blob([JSON.stringify(data())],{type:'application/json'}),'my-beat.json');
 $('openSong').onclick=()=>$('file').click();
-$('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(d.pat.length!=names.length||d.vol.length!=names.length||!d.pat.every(r=>r.length==16))throw 0;arrange(d);pat=d.pat;vol=d.vol;$('bpm').value=d.bpm;document.querySelectorAll('.head input').forEach((v,i)=>v.value=vol[i]);paint();save()}catch(x){$('openSong').textContent='Not a beat file'}e.target.value=''};
+$('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(d.pat.length<7||!d.pat.every(r=>r.length==16))throw 0;arrange(d);pat=fix(d.pat);vol=names.map((_,i)=>d.vol[i]??.7);$('bpm').value=d.bpm;document.querySelectorAll('.head input').forEach((v,i)=>v.value=vol[i]);paint();save()}catch(x){$('openSong').textContent='Not a beat file'}e.target.value=''};
 $('wav').onclick=async()=>{audio();const live=ctx,len=15/$('bpm').value,rate=live.sampleRate,base=$('song').checked&&order.length?order.length*64:64,N=voice?Math.max(base,Math.ceil(voice.duration/len/16)*16):base,off=new OfflineAudioContext(1,Math.ceil((N*len+(voice?24*len:.6))*rate),rate);
-ctx=off;sing(0);for(let n=0;n<N;n++)at(n).forEach((r,i)=>r[n%16]&&hit(i,n*len));ctx=live;
+ctx=off;sing(0);for(let n=0;n<N;n++)at(n).forEach((r,i)=>r[n%16]&&hit(i,n*len,r[n%16]));ctx=live;
 const d=(await off.startRendering()).getChannelData(0),peak=d.reduce((m,x)=>Math.max(m,Math.abs(x)),1),v=new DataView(new ArrayBuffer(44+d.length*2));
 const text=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
 text(0,'RIFF');v.setUint32(4,36+d.length*2,true);text(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);text(36,'data');v.setUint32(40,d.length*2,true);
@@ -124,7 +137,7 @@ try{voice=await ctx.decodeAudioData(await new Blob(parts).arrayBuffer());$('rec'
 voice=null;r.start();recorder=r;$('play').onclick();$('rec').textContent='Stop recording'}
 catch(e){$('rec').textContent='Microphone blocked'}
 $('rec').disabled=false};
-function tick(){while(next<ctx.currentTime+.1){const s=step;at(count++).forEach((r,i)=>r[s]&&hit(i,next));setTimeout(()=>{if(timer)cells.forEach(r=>r.forEach((c,x)=>c.classList.toggle('now',x==s)))},(next-ctx.currentTime)*1000);next+=15/$('bpm').value;step=(s+1)%16}}
+function tick(){while(next<ctx.currentTime+.1){const s=step;const P=at(count++);P.forEach((r,i)=>r[s]&&hit(i,next,r[s]));setTimeout(()=>{if(timer)cur={p:P,s};if(timer)cells.forEach(r=>r.forEach((c,x)=>c.classList.toggle('now',x==s)))},(next-ctx.currentTime)*1000);next+=15/$('bpm').value;step=(s+1)%16}}
 $('play').onclick=()=>{
 if(timer){if(recorder)recorder.stop();if(singing){singing.a.stop();singing.out.disconnect();singing=null}clearInterval(timer);timer=0;$('play').textContent='Play';cells.flat().forEach(c=>c.classList.remove('now'));return}
 audio();
@@ -137,10 +150,13 @@ $('sec').onchange=e=>{save();sec=e.target.value;pat=pats[sec]||pat.map(r=>[...r]
 const add=x=>{save();if(!pats[x])pats[x]=pat.map(r=>[...r]);order.push(x);showOrder();save()};
 $('addV').onclick=()=>add('Verse');$('addC').onclick=()=>add('Chorus');
 $('undo').onclick=()=>{order.pop();showOrder();save()};
+keys.forEach((k,x)=>{const b=document.createElement('button');b.textContent=k;if(k[1])b.className='sharp';if(!x)b.classList.add('sel');
+b.onclick=()=>{key=x;[...$('keys').children].forEach(c=>c.classList.toggle('sel',c==b));audio();ctx.resume();const i=+$('inst').value,n=(i==7?60:36)+x;hit(i,ctx.currentTime,n);
+if(timer&&cur&&$('write').checked){cur.p[i][cur.s]=n;paint();save()}};$('keys').append(b)});
 showOrder();
 let kept;try{kept=localStorage.beat}catch(e){}
 load('Kidandali');
-try{const s=JSON.parse(kept);if(s){arrange(s);pat=s.pat;vol=s.vol;$('bpm').value=s.bpm;paint();save()}}catch(e){}
+try{const s=JSON.parse(kept);if(s){arrange(s);pat=fix(s.pat);vol=names.map((_,i)=>s.vol[i]??.7);$('bpm').value=s.bpm;paint();save()}}catch(e){}
 document.querySelectorAll('.head input').forEach((v,i)=>v.value=vol[i]);
 </script>
 </body>
