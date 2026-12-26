@@ -50,8 +50,8 @@ input{accent-color:var(--on)}
 <label>Reverb <input id="reverb" type="range" min="0" max="0.8" step="0.05" value="0.25"></label>
 </div>
 <div class="bar">
-<label>Editing <select id="sec"><option>Verse</option><option>Chorus</option></select></label>
-<button id="addV">+ Verse</button><button id="addC">+ Chorus</button><button id="undo">Remove last</button>
+<label>Editing <select id="sec"><option>Intro</option><option selected>Verse</option><option>Chorus</option><option>Bridge</option><option>Outro</option></select></label>
+<button id="add">Add to song</button><button id="undo">Remove last</button>
 </div>
 <p id="order"></p>
 <div class="bar"><label><input id="song" type="checkbox"> Play full song</label></div>
@@ -157,7 +157,7 @@ $('bpm').oninput=()=>{paint();save()};
 $('clear').onclick=()=>{pat=names.map(()=>Array(16).fill(false));paint();save()};
 $('sec').onchange=e=>{save();sec=e.target.value;pat=pats[sec]||pat.map(r=>[...r]);paint();save()};
 const add=x=>{save();if(!pats[x])pats[x]=pat.map(r=>[...r]);order.push(x);showOrder();save()};
-$('addV').onclick=()=>add('Verse');$('addC').onclick=()=>add('Chorus');
+$('add').onclick=()=>add($('sec').value);
 $('undo').onclick=()=>{order.pop();showOrder();save()};
 keys.forEach((k,x)=>{const b=document.createElement('button');b.textContent=k;if(k[1])b.className='sharp';if(!x)b.classList.add('sel');
 b.onclick=()=>{key=x;[...$('keys').children].forEach(c=>c.classList.toggle('sel',c==b));audio();ctx.resume();const i=+$('inst').value,n=(i==7?60:36)+x;hit(i,ctx.currentTime,n);
