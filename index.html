@@ -18,7 +18,7 @@ button,select{font:inherit;color:var(--fg);background:var(--pad);border:0;border
 #play{background:var(--hi);color:#14231c;font-weight:700;min-width:90px}
 .track{margin:14px 0}
 .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
-.head input{width:45%}
+.head input{width:30%}.head button{padding:4px 8px}
 .steps{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
 @media(min-width:700px){.steps{grid-template-columns:repeat(16,1fr)}}
 .steps button{height:38px;padding:0}
@@ -54,7 +54,7 @@ const styles={
 'Dancehall':[95,'0 4 8 12','3 6 11 14','0 2 4 6 8 10 12 14','7 15','0','8','']};
 const $=id=>document.getElementById(id);
 let pat,vol=names.map(()=>.7),step=0,timer,next,ctx,noise;
-const cells=[];
+const cells=[],own=[];
 function save(){try{localStorage.beat=JSON.stringify({pat,vol,bpm:$('bpm').value})}catch(e){}}
 function paint(){cells.forEach((r,i)=>r.forEach((c,s)=>{c.classList.toggle('on',pat[i][s]);c.setAttribute('aria-pressed',pat[i][s])}));$('out').value=$('bpm').value}
 function load(n){const d=styles[n];$('bpm').value=d[0];pat=names.map((_,i)=>{const h=d[i+1]?d[i+1].split(' ').map(Number):[];return Array.from({length:16},(_,s)=>h.includes(s))});paint();save()}
@@ -62,10 +62,16 @@ names.forEach((n,i)=>{
 const t=document.createElement('div');t.className='track';
 t.innerHTML=`<div class="head"><b>${n}</b><input type="range" min="0" max="1" step=".05" aria-label="${n} volume"></div><div class="steps"></div>`;
 const v=t.querySelector('input');v.oninput=()=>{vol[i]=+v.value;save()};
-cells[i]=Array.from({length:16},(_,s)=>{const b=document.createElement('button');if(s%4==0)b.className='b';b.setAttribute('aria-label',n+' step '+(s+1));b.onclick=()=>{pat[i][s]=!pat[i][s];paint();save()};t.lastChild.append(b);return b});
+cells[i]=Array.from({length:16},(_,s)=>{const b=document.createElement('button');if(s%4==0)b.className='b';b.setAttribute('aria-label',n+' step '+(s+1));b.onclick=()=>{pat[i][s]=!pat[i][s];paint();save()};t.querySelector('.steps').append(b);return b});
+const load1=document.createElement('button'),f=document.createElement('input');
+load1.textContent='Load sound';load1.setAttribute('aria-label','Load sound for '+n);f.type='file';f.accept='audio/*';f.hidden=true;
+load1.onclick=()=>f.click();
+f.onchange=async()=>{if(!f.files[0])return;try{audio();own[i]=await ctx.decodeAudioData(await f.files[0].arrayBuffer());load1.textContent='Change sound'}catch(e){load1.textContent='Cannot read file'}f.value=''};
+t.firstChild.insertBefore(load1,v);t.append(f);
 $('grid').append(t)});
 function hit(i,t){
 if(!vol[i])return;
+if(own[i]){const a=ctx.createBufferSource(),k=ctx.createGain();a.buffer=own[i];k.gain.value=vol[i];a.connect(k);k.connect(ctx.destination);a.start(t);return}
 const g=ctx.createGain(),len=[.3,.18,.05,.25,.5,.45,.4][i];
 g.gain.setValueAtTime(vol[i]*[1,.5,.25,.7,.5,.45,.4][i],t);g.gain.exponentialRampToValueAtTime(.001,t+len);g.connect(ctx.destination);
 let src;
