@@ -73,7 +73,7 @@ body.edit #timeline{display:none}
 <main>
 <h1>Ugandan Beat Maker</h1>
 <button id="view">Edit beats and tools</button>
-<div id="ref"><label>Play a song from my device <input id="refFile" type="file" accept="audio/*"></label><audio id="player" controls></audio><button id="split">Separate voice and music</button><button id="getVoice" hidden>Download voice</button><button id="getMusic" hidden>Download music</button><span id="status"></span></div>
+<div id="ref"><label>Play a song from my device <input id="refFile" type="file" accept="audio/*"></label><audio id="player" controls></audio><button id="split">Separate voice and music</button><button id="getVoice" hidden>Download voice</button><button id="getMusic" hidden>Download music</button><span id="status"></span><label><input id="over" type="checkbox"> Sing over this song instead of the beat</label><label>Fix late voice <input id="nudge" type="range" min="0" max="0.5" step="0.02" value="0.1"></label><button id="mix">Export song + voice</button></div>
 <div id="timeline"></div>
 <div class="bar">
 <button id="theme">White mode</button>
@@ -183,18 +183,18 @@ const text=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
 text(0,'RIFF');v.setUint32(4,36+d.length*2,true);text(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);text(36,'data');v.setUint32(40,d.length*2,true);
 d.forEach((x,i)=>v.setInt16(44+i*2,x/peak*32767,true));
 download(new Blob([v],{type:'audio/wav'}),'my-beat.wav')};
-let voice,singing,recorder;
+let voice,singing,recorder,backing,band;
 function sing(t){
 if(!voice)return;const a=ctx.createBufferSource(),out=ctx.createGain(),d=ctx.createDelay(2),wet=ctx.createGain(),back=ctx.createGain();
 a.buffer=voice;d.delayTime.value=60/$('bpm').value;wet.gain.value=$('echo').value;back.gain.value=$('echo').value*.8;
 a.connect(out);a.connect(d);d.connect(wet);wet.connect(out);d.connect(back);back.connect(d);out.connect(ctx.destination);
 const room=ctx.createConvolver(),amt=ctx.createGain(),ir=ctx.createBuffer(2,ctx.sampleRate*2,ctx.sampleRate);
 for(let c=0;c<2;c++){const x=ir.getChannelData(c);for(let k=0;k<x.length;k++)x[k]=(Math.random()*2-1)*(1-k/x.length)**3}
-room.buffer=ir;amt.gain.value=$('reverb').value;a.connect(room);room.connect(amt);amt.connect(out);a.start(t);return {a,out}}
+room.buffer=ir;amt.gain.value=$('reverb').value;a.connect(room);room.connect(amt);amt.connect(out);a.start(t,+$('nudge').value);return {a,out}}
 $('rec').onclick=async()=>{
 if(recorder){recorder.stop();return}
 $('rec').disabled=true;
-try{const mic=await navigator.mediaDevices.getUserMedia({audio:true});audio();
+try{const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false}});audio();
 if(timer)$('play').onclick();
 const parts=[],r=new MediaRecorder(mic);
 r.ondataavailable=e=>parts.push(e.data);
@@ -203,11 +203,11 @@ try{const blob=new Blob(parts,{type:r.mimeType});voice=await ctx.decodeAudioData
 voice=null;r.start();recorder=r;$('play').onclick();$('rec').textContent='Stop recording'}
 catch(e){$('rec').textContent='Microphone blocked'}
 $('rec').disabled=false};
-function tick(){while(next<ctx.currentTime+.1){const s=step;const n=count,P=at(count++);P.forEach((r,i)=>r[s]&&hit(i,next,r[s]));setTimeout(()=>{if(timer)cur={p:P,s};const q=64*($('song').checked&&order.length?order.length:1),h=$('head');if(h&&timer)h.style.left=(n%q)/q*100+'%';if(timer)cells.forEach(r=>r.forEach((c,x)=>c.classList.toggle('now',x==s)))},(next-ctx.currentTime)*1000);next+=15/$('bpm').value;step=(s+1)%16}}
+function tick(){while(next<ctx.currentTime+.1){const s=step;const n=count,P=at(count++);if(!($('over').checked&&backing))P.forEach((r,i)=>r[s]&&hit(i,next,r[s]));setTimeout(()=>{if(timer)cur={p:P,s};const q=64*($('song').checked&&order.length?order.length:1),h=$('head');if(h&&timer)h.style.left=(n%q)/q*100+'%';if(timer)cells.forEach(r=>r.forEach((c,x)=>c.classList.toggle('now',x==s)))},(next-ctx.currentTime)*1000);next+=15/$('bpm').value;step=(s+1)%16}}
 $('play').onclick=()=>{
-if(timer){if(recorder)recorder.stop();if(singing){singing.a.stop();singing.out.disconnect();singing=null}clearInterval(timer);timer=0;$('play').textContent='Play';cells.flat().forEach(c=>c.classList.remove('now'));return}
+if(timer){if(band){band.stop();band=null}if(recorder)recorder.stop();if(singing){singing.a.stop();singing.out.disconnect();singing=null}clearInterval(timer);timer=0;$('play').textContent='Play';cells.flat().forEach(c=>c.classList.remove('now'));return}
 audio();
-ctx.resume();step=0;count=0;next=ctx.currentTime+.05;singing=sing(next);timer=setInterval(tick,25);$('play').textContent='Stop'};
+ctx.resume();step=0;count=0;next=ctx.currentTime+.05;singing=sing(next);if($('over').checked&&backing){band=ctx.createBufferSource();band.buffer=backing;band.connect(ctx.destination);band.start(next)}timer=setInterval(tick,25);$('play').textContent='Stop'};
 Object.keys(styles).forEach(n=>$('style').add(new Option(n)));
 $('style').onchange=e=>load(e.target.value);
 $('bpm').oninput=()=>{paint();save()};
@@ -229,7 +229,16 @@ let chosen='dark';try{chosen=localStorage.theme||'dark'}catch(e){}theme(chosen);
 const dock=document.createElement('div');dock.id='transport';dock.append($('play'),$('rec'),$('bpm').parentNode);document.body.append(dock);
 $('view').onclick=()=>view(!document.body.classList.contains('edit'));
 $('song').onchange=draw;
-$('refFile').onchange=e=>{const f=e.target.files[0];if(f)$('player').src=URL.createObjectURL(f)};
+$('refFile').onchange=e=>{const f=e.target.files[0];backing=null;$('over').checked=false;if(f)$('player').src=URL.createObjectURL(f)};
+$('over').onchange=async()=>{if(timer)$('play').onclick();if(!$('over').checked)return;const f=$('refFile').files[0];
+if(!f){$('over').checked=false;$('status').textContent='Choose a song first';return}
+$('player').pause();$('status').textContent='Loading song…';try{audio();backing=await ctx.decodeAudioData(await f.arrayBuffer());$('status').textContent='Ready to sing'}catch(x){$('over').checked=false;$('status').textContent='Cannot read this song'}};
+$('mix').onclick=async()=>{if(!voice||!backing||!$('over').checked){$('status').textContent='Tick Sing over this song and record your voice first';return}
+$('status').textContent='Mixing…';const live=ctx,rate=live.sampleRate,off=new OfflineAudioContext(2,Math.ceil((Math.max(backing.duration,voice.duration)+3)*rate),rate);
+const b=off.createBufferSource(),g=off.createGain();b.buffer=backing;g.gain.value=.8;b.connect(g);g.connect(off.destination);b.start(0);
+ctx=off;sing(0);ctx=live;const out=await off.startRendering(),ch=[out.getChannelData(0),out.getChannelData(1)];
+let peak=1;for(const c of ch)for(const x of c)peak=Math.max(peak,Math.abs(x));for(const c of ch)for(let i=0;i<c.length;i++)c[i]/=peak;
+download(wavFile(ch,rate),'my-song.wav');$('status').textContent='Saved my-song.wav'};
 function fft(re,im,inv){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
 for(let len=2;len<=n;len*=2){const a=(inv?2:-2)*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=i;k<i+len/2;k++){const m=k+len/2,xr=re[m]*cr-im[m]*ci,xi=re[m]*ci+im[m]*cr;re[m]=re[k]-xr;im[m]=im[k]-xi;re[k]+=xr;im[k]+=xi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}}
 function wavFile(ch,rate){const n=ch[0].length,c=ch.length,v=new DataView(new ArrayBuffer(44+n*c*2)),text=(o,t)=>[...t].forEach((x,i)=>v.setUint8(o+i,x.charCodeAt(0)));
