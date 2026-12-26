@@ -54,7 +54,7 @@ body{padding-bottom:110px}
 :root[data-theme=light] .head b{color:inherit}
 #transport{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:center;align-items:center;gap:20px;background:var(--panel,#1e1c28);border-top:1px solid var(--beat);padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px))}
 #transport #rec{background:#e5342b;color:#fff;border-radius:40px;padding:18px}
-body:not(.edit) main>:not(h1):not(#view):not(#timeline){display:none}
+body:not(.edit) main>:not(h1):not(#view):not(#timeline):not(#ref){display:none}
 body.edit #timeline{display:none}
 :root[data-theme=dark]{--bg:#000;--panel:#15151a}
 #view{margin-bottom:8px}
@@ -66,12 +66,14 @@ body.edit #timeline{display:none}
 .clip svg{display:block;width:100%;height:100%;fill:var(--c)}
 #line{position:absolute;left:240px;right:0;top:0;bottom:0;pointer-events:none;z-index:2}
 #head{position:absolute;top:0;bottom:0;left:0;width:2px;background:var(--fg)}
+#ref{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:8px}
 </style>
 </head>
 <body>
 <main>
 <h1>Ugandan Beat Maker</h1>
 <button id="view">Edit beats and tools</button>
+<div id="ref"><label>Play a song from my device <input id="refFile" type="file" accept="audio/*"></label><audio id="player" controls></audio></div>
 <div id="timeline"></div>
 <div class="bar">
 <button id="theme">White mode</button>
@@ -227,6 +229,7 @@ let chosen='dark';try{chosen=localStorage.theme||'dark'}catch(e){}theme(chosen);
 const dock=document.createElement('div');dock.id='transport';dock.append($('play'),$('rec'),$('bpm').parentNode);document.body.append(dock);
 $('view').onclick=()=>view(!document.body.classList.contains('edit'));
 $('song').onchange=draw;
+$('refFile').onchange=e=>{const f=e.target.files[0];if(f)$('player').src=URL.createObjectURL(f)};
 showOrder();
 let kept;try{kept=localStorage.beat}catch(e){}
 load('Kidandali');
