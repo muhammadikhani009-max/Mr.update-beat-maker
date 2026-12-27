@@ -202,9 +202,16 @@ text(0,'RIFF');v.setUint32(4,36+d.length*2,true);text(8,'WAVEfmt ');v.setUint32(
 d.forEach((x,i)=>v.setInt16(44+i*2,x/peak*32767,true));
 download(new Blob([v],{type:'audio/wav'}),'my-beat.wav')};
 let voice,singing,recorder,backing,band;
+let solo='both',morphed={};
+function morph(b){const kind=$('changer').value;if(kind=='Normal')return b;if(morphed.src==b&&morphed.kind==kind)return morphed.out;
+const x=b.getChannelData(0),n=x.length,out=ctx.createBuffer(1,n,b.sampleRate),y=out.getChannelData(0);
+if(kind=='Robot'){for(let i=0;i<n;i++)y[i]=x[i]*Math.sin(2*Math.PI*60*i/b.sampleRate)*1.4}
+else{const ratio={Deep:.8,Monster:.65,High:1.25,Chipmunk:1.6}[kind],G=2048,H=512,w=Float32Array.from({length:G},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/G));
+for(let p=0;p<n;p+=H)for(let i=0;i<G&&p+i<n;i++){const at=p+i*ratio,k=Math.floor(at);if(k+1<n)y[p+i]+=(x[k]+(x[k+1]-x[k])*(at-k))*w[i]/2}}
+morphed={src:b,kind,out};return out}
 function sing(t){
 if(!voice)return;const a=ctx.createBufferSource(),out=ctx.createGain(),d=ctx.createDelay(2),wet=ctx.createGain(),back=ctx.createGain();
-a.buffer=voice;d.delayTime.value=60/$('bpm').value;wet.gain.value=$('echo').value;back.gain.value=$('echo').value*.8;
+a.buffer=morph(voice);d.delayTime.value=60/$('bpm').value;wet.gain.value=$('echo').value;back.gain.value=$('echo').value*.8;
 const low=ctx.createBiquadFilter(),tone=ctx.createBiquadFilter(),comp=ctx.createDynamicsCompressor(),tail=ctx.createGain(),kind=$('style2').value;
 low.type='highpass';low.frequency.value=kind=='Radio'?400:90;
 if(kind=='Warm'){tone.type='lowshelf';tone.frequency.value=300;tone.gain.value=5}else if(kind=='Bright'){tone.type='highshelf';tone.frequency.value=4000;tone.gain.value=6}else if(kind=='Radio'){tone.type='lowpass';tone.frequency.value=3000}else{tone.type='peaking';tone.gain.value=0}
@@ -225,11 +232,11 @@ try{const blob=new Blob(parts,{type:r.mimeType});voice=await ctx.decodeAudioData
 voice=null;$('move').value=$('trimA').value=$('trimB').value=0;r.start();recorder=r;$('play').onclick();$('rec').textContent='Stop recording'}
 catch(e){$('rec').textContent='Microphone blocked'}
 $('rec').disabled=false};
-function tick(){while(next<ctx.currentTime+.1){const s=step;const n=count,P=at(count++);if(!($('over').checked&&backing))P.forEach((r,i)=>r[s]&&hit(i,next,r[s]));setTimeout(()=>{if(timer)cur={p:P,s};const q=64*($('song').checked&&order.length?order.length:1),h=$('head');if(h&&timer)h.style.left=(n%q)/q*100+'%';if(timer)cells.forEach(r=>r.forEach((c,x)=>c.classList.toggle('now',x==s)))},(next-ctx.currentTime)*1000);next+=15/$('bpm').value;step=(s+1)%16}}
+function tick(){while(next<ctx.currentTime+.1){const s=step;const n=count,P=at(count++);if(solo!='voice'&&!($('over').checked&&backing))P.forEach((r,i)=>r[s]&&hit(i,next,r[s]));setTimeout(()=>{if(timer)cur={p:P,s};const q=64*($('song').checked&&order.length?order.length:1),h=$('head');if(h&&timer)h.style.left=(n%q)/q*100+'%';if(timer)cells.forEach(r=>r.forEach((c,x)=>c.classList.toggle('now',x==s)))},(next-ctx.currentTime)*1000);next+=15/$('bpm').value;step=(s+1)%16}}
 $('play').onclick=()=>{
-if(timer){if(band){band.stop();band=null}if(recorder)recorder.stop();if(singing){singing.a.stop();singing.out.disconnect();singing=null}clearInterval(timer);timer=0;$('play').textContent='Play';cells.flat().forEach(c=>c.classList.remove('now'));return}
+if(timer){solo='both';if(band){band.stop();band=null}if(recorder)recorder.stop();if(singing){singing.a.stop();singing.out.disconnect();singing=null}clearInterval(timer);timer=0;$('play').textContent='Play';cells.flat().forEach(c=>c.classList.remove('now'));return}
 audio();
-ctx.resume();step=0;count=0;next=ctx.currentTime+.05;window.mark(next);singing=sing(next);if($('over').checked&&backing){band=ctx.createBufferSource();band.buffer=backing;const mg=ctx.createGain();mg.gain.value=$('mvol').value;band.connect(mg);mg.connect(ctx.destination);band.start(next)}timer=setInterval(tick,25);$('play').textContent='Stop'};
+ctx.resume();step=0;count=0;next=ctx.currentTime+.05;window.mark(next);singing=solo=='music'?null:sing(next);if($('over').checked&&backing&&solo!='voice'){band=ctx.createBufferSource();band.buffer=backing;const mg=ctx.createGain();mg.gain.value=$('mvol').value;band.connect(mg);mg.connect(ctx.destination);band.start(next)}timer=setInterval(tick,25);$('play').textContent='Stop'};
 Object.keys(styles).forEach(n=>$('style').add(new Option(n)));
 $('style').onchange=e=>load(e.target.value);
 $('bpm').oninput=()=>{paint();save()};
@@ -254,6 +261,11 @@ function goBack(){if(history.state)history.back();else leave()}
 function leave(){if(timer)$('play').onclick();if(document.body.classList.contains('edit')){view(false);if($('over').checked)history.pushState(1,'')}else{$('over').checked=false;$('back').hidden=true}draw()}
 addEventListener('popstate',leave);$('back').onclick=goBack;
 const mixer=document.createElement('div');mixer.style.cssText='display:flex;flex-wrap:wrap;gap:14px;width:100%';mixer.append($('vvol').parentNode,$('echo').parentNode,$('reverb').parentNode);$('ref').append(mixer);
+const tools=document.createElement('div');tools.style.cssText=mixer.style.cssText;
+tools.innerHTML='<button data-solo="voice">▶ Voice only</button><button data-solo="music">▶ Music only</button><button data-solo="both">▶ Both</button><label>Change voice <select id="changer"><option>Normal</option><option>Deep</option><option>Monster</option><option>High</option><option>Chipmunk</option><option>Robot</option></select></label>';
+$('ref').append(tools);
+tools.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(recorder)return;if(timer)$('play').onclick();if(b.dataset.solo=='voice'&&!voice){$('status').textContent='Record your voice first';return}solo=b.dataset.solo;$('play').onclick()});
+$('changer').onchange=()=>{if(timer&&!recorder)$('play').onclick()};
 $('song').onchange=draw;
 $('refFile').onchange=e=>{const f=e.target.files[0];if(timer)$('play').onclick();backing=null;$('over').checked=false;if(f){$('player').src=URL.createObjectURL(f);$('over').checked=true;$('over').onchange()}};
 $('over').onchange=async()=>{if(timer)$('play').onclick();if(!$('over').checked){draw();return}const f=$('refFile').files[0];
