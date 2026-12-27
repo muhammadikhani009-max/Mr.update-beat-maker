@@ -266,7 +266,9 @@ if(kind=='Warm'){tone.type='lowshelf';tone.frequency.value=300;tone.gain.value=5
 comp.threshold.value=-24;comp.ratio.value=1+7*$('comp').value;comp.attack.value=.005;comp.release.value=.2;tail.gain.value=$('vvol').value;
 const mud=ctx.createBiquadFilter(),pres=ctx.createBiquadFilter(),amount={Off:0,Light:1,Strong:2}[$('clarity').value];
 mud.type=pres.type='peaking';mud.frequency.value=300;mud.gain.value=-3*amount;pres.frequency.value=3200;pres.gain.value=3*amount;
-a.connect(low);low.connect(mud);mud.connect(pres);const air=ctx.createBiquadFilter();air.type='highshelf';air.frequency.value=6000;air.gain.value=+$('bright').value;pres.connect(air);air.connect(tone);tone.connect(comp);comp.connect(tail);tail.connect(out);tail.connect(d);d.connect(wet);wet.connect(out);d.connect(back);back.connect(d);out.connect(ctx.destination);
+a.connect(low);low.connect(mud);mud.connect(pres);const air=ctx.createBiquadFilter();air.type='highshelf';air.frequency.value=6000;air.gain.value=+$('bright').value;const warm=ctx.createBiquadFilter(),soft=ctx.createBiquadFilter(),top=ctx.createBiquadFilter();warm.type='lowshelf';warm.frequency.value=220;warm.gain.value=7*$('warmth').value;
+soft.type='peaking';soft.frequency.value=4500;soft.Q.value=1;soft.gain.value=-8*$('smooth').value;top.type='highshelf';top.frequency.value=9000;top.gain.value=-6*$('smooth').value;
+pres.connect(air);air.connect(warm);warm.connect(soft);soft.connect(top);top.connect(tone);tone.connect(comp);comp.connect(tail);tail.connect(out);tail.connect(d);d.connect(wet);wet.connect(out);d.connect(back);back.connect(d);out.connect(ctx.destination);
 const room=ctx.createConvolver(),amt=ctx.createGain(),ir=ctx.createBuffer(2,ctx.sampleRate*2,ctx.sampleRate);
 for(let c=0;c<2;c++){const x=ir.getChannelData(c);for(let k=0;k<x.length;k++)x[k]=(Math.random()*2-1)*(1-k/x.length)**3}
 room.buffer=ir;amt.gain.value=$('reverb').value;tail.connect(room);room.connect(amt);amt.connect(out);const cut=+$('trimA').value+ +$('nudge').value;const skip=Math.max(0,($('over').checked&&backing?startAt:0)-$('move').value),end=a.buffer.duration-+$('trimB').value;a.start(t+Math.max(0,$('move').value-($('over').checked&&backing?startAt:0)),Math.min(cut+skip,a.buffer.duration),Math.max(.001,end-cut-skip));return {a,out}}
@@ -316,7 +318,7 @@ const tools=document.createElement('div');tools.style.cssText=mixer.style.cssTex
 tools.innerHTML='<button data-solo="both">▶ Both</button><label>Clear voice <select id="clarity"><option>Off</option><option selected>Light</option><option>Strong</option></select></label><label>Change voice <select id="changer"><option>Normal</option><option>Deep</option><option>Monster</option><option>High</option><option>Chipmunk</option><option>Robot</option></select></label>';
 $('ref').append(tools);
 const rack=document.createElement('fieldset');rack.style.width='100%';
-rack.innerHTML='<legend>Studio voice filters</legend><div style="display:flex;flex-wrap:wrap;gap:14px"><label>EQ low cut <input id="lowcut" type="range" min="60" max="250" step="10" value="90"></label><label>EQ brightness <input id="bright" type="range" min="-6" max="9" step="1" value="2"></label><label>Compressor <input id="comp" type="range" min="0" max="1" step="0.05" value="0.45"></label><label>De-esser <input id="deess" type="range" min="0" max="1" step="0.1" value="0.4"></label><label>Auto-Tune <select id="tune"><option>Off</option><option>Any note</option><option>C major / A minor</option><option>G major / E minor</option><option>F major / D minor</option></select></label></div>';
+rack.innerHTML='<legend>Studio voice filters</legend><div style="display:flex;flex-wrap:wrap;gap:14px"><label>EQ low cut <input id="lowcut" type="range" min="60" max="250" step="10" value="90"></label><label>EQ brightness <input id="bright" type="range" min="-6" max="9" step="1" value="2"></label><label>Compressor <input id="comp" type="range" min="0" max="1" step="0.05" value="0.45"></label><label>De-esser <input id="deess" type="range" min="0" max="1" step="0.1" value="0.4"></label><label>Smooth <input id="smooth" type="range" min="0" max="1" step="0.01" value="0"></label><label>Warmth <input id="warmth" type="range" min="0" max="1" step="0.01" value="0"></label><button id="sweet">✨ Clear and smooth</button><label>Auto-Tune <select id="tune"><option>Off</option><option>Any note</option><option>C major / A minor</option><option>G major / E minor</option><option>F major / D minor</option></select></label></div>';
 $('ref').append(rack);rack.onchange=()=>{if(timer&&!recorder)$('play').onclick()};
 tools.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(recorder)return;if(timer)$('play').onclick();if(b.dataset.solo=='voice'&&!any()){$('status').textContent='Record your voice first';return}solo=b.dataset.solo;$('play').onclick()});
 $('clarity').onchange=$('changer').onchange=()=>{if(timer&&!recorder)$('play').onclick()};
@@ -403,9 +405,11 @@ await db('readwrite',a=>['voice','voice1','voice2','voice3'].map(k=>a.delete(k))
 const vv=window.visualViewport;
 function centre(){if(!vv)return;const st=document.documentElement.style;st.setProperty('--seen',(vv.width-32)+'px');st.setProperty('--shift',Math.max(0,Math.min(vv.pageLeft,document.documentElement.clientWidth-vv.width))+'px')}
 if(vv){vv.addEventListener('resize',centre);vv.addEventListener('scroll',centre);addEventListener('scroll',centre);centre()}
-const PCT=['lowcut','bright','comp','deess','echo','reverb','vvol','mvol'];
+const PCT=['smooth','warmth','lowcut','bright','comp','deess','echo','reverb','vvol','mvol'];
 function pct(){PCT.forEach(id=>{const e=$(id),o=$(id+'P');if(o)o.value=Math.round((e.value-e.min)/(e.max-e.min)*100)+'%'})}
 PCT.forEach(id=>{const e=$(id),o=document.createElement('output');o.id=id+'P';e.step=id=='lowcut'?1:id=='bright'?.1:.01;e.after(' ',o);e.addEventListener('input',pct)});
+$('sweet').onclick=()=>{const set={lowcut:108,bright:2.7,comp:.58,deess:.38,reverb:.1,echo:0,smooth:.4,warmth:.35,clarity:'Light',changer:'Normal',tune:'Off',style2:'Clean'};
+if(timer&&!recorder)$('play').onclick();for(const k in set)$(k).value=set[k];pct();$('status').textContent='Clear and smooth settings applied'};
 const oldView=window.songView;window.songView=t=>{const r=oldView&&oldView(t);pct();return r};pct();
 showOrder();
 let kept;try{kept=localStorage.beat}catch(e){}
