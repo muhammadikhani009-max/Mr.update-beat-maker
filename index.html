@@ -72,11 +72,12 @@ body.edit #timeline{display:none}
 body:not(.studio) #ref,body.studio #view,body.studio #open,body.edit #open{display:none}
 body:not(.studio) #rec{display:none}
 #arrow,#go{top:auto;bottom:auto;height:34px;border:0;display:flex;align-items:center;background:#f2b705;color:#111;border-radius:6px;padding:0 10px;transform:translateX(-50%)}
-#arrow{top:-34px}#go{bottom:-34px}
+#arrow{top:-34px;transform:translateX(-85%)}#arrow::after{left:85%}#go{bottom:-34px}
 #arrow::after,#go::after{content:"";position:absolute;left:50%;width:3px;margin-left:-1px;background:#f2b705;pointer-events:none;height:var(--len)}
-#arrow::after{top:34px}#go::after{bottom:34px}
+#arrow::after{top:34px;left:85%}#go::after{bottom:34px}
 #timeline:has(#arrow){margin:40px 0}
 .row.picked{outline:2px solid var(--c)}.take b{cursor:pointer}
+.tag{display:flex;align-items:center;gap:6px;padding-right:6px}.tag b{flex:1}.tag button{padding:8px 12px}
 </style>
 </head>
 <body>
@@ -86,7 +87,7 @@ body:not(.studio) #rec{display:none}
 <button id="open">🎤 Open studio</button>
 <button id="view">Edit beats and tools</button>
 <div id="ref"><label>Play a song from my device <input id="refFile" type="file" accept="audio/*"></label><audio id="player" controls></audio><button id="split">Separate voice and music</button><button id="getVoice" hidden>Download voice</button><button id="getMusic" hidden>Download music</button><span id="status"></span><label><input id="over" type="checkbox"> Sing over this song instead of the beat</label><label>Fix late voice <input id="nudge" type="range" min="0" max="0.5" step="0.02" value="0.1"></label><button id="mix">Export song + voice</button>
-<button id="reset">⟳ Reset song and voice</button>
+<button id="reset" hidden>⟳ Reset song and voice</button>
 <fieldset style="width:100%"><legend>Trim a saved recording</legend>
 <input id="cutFile" type="file" accept="audio/*" aria-label="Recording to trim">
 <label>Start <input id="cutA" type="range" min="0" max="1" step="0.1" value="0"> <output id="cutAO">0:00</output></label>
@@ -248,11 +249,11 @@ if(k!='Off'){const scale={'Any note':[0,1,2,3,4,5,6,7,8,9,10,11],'C major / A mi
 if(amt>0)b=remake(eased,b,amt,(x,r)=>deessData(x,r,amt));return b}
 const NAMES=['Lead voice','Verse 2','Backup 1','Backup 2'],COL=['#ff4d4d','#f29b38','#5cc98a','#b274ee'],KEY=i=>i?'voice'+i:'voice';
 const blank=()=>({buf:null,move:0,a:0,b:0,vol:1.2,c:[{},{},{},{}]});
-let takes=NAMES.map(blank),trk=0;
+let takes=NAMES.map(blank),trk=0,only=null;
 const any=()=>!!voice||takes.some((x,i)=>i!=trk&&x.buf);
 function stash(){Object.assign(takes[trk],{buf:voice,move:$('move').value,a:$('trimA').value,b:$('trimB').value,vol:$('vvol').value,c:[gated,tuned,eased,morphed]})}
 function use(i){const x=takes[i];voice=x.buf;$('move').value=x.move;$('trimA').value=x.a;$('trimB').value=x.b;$('vvol').value=x.vol;[gated,tuned,eased,morphed]=x.c}
-function sing(t){stash();const live=[];takes.forEach((x,i)=>{if(x.buf){use(i);live.push(one(t));takes[i].c=[gated,tuned,eased,morphed]}});use(trk);
+function sing(t){stash();const live=[];takes.forEach((x,i)=>{if(x.buf&&(only==null||only==i)){use(i);live.push(one(t));takes[i].c=[gated,tuned,eased,morphed]}});use(trk);
 return {a:{stop:()=>live.forEach(x=>x.a.stop())},out:{disconnect:()=>live.forEach(x=>x.out.disconnect())}}}
 function one(t){
 if(!voice)return;const a=ctx.createBufferSource(),out=ctx.createGain(),d=ctx.createDelay(2),wet=ctx.createGain(),back=ctx.createGain();
@@ -281,7 +282,7 @@ catch(e){$('rec').textContent='Microphone blocked'}
 $('rec').disabled=false};
 function tick(){while(next<ctx.currentTime+.1){const s=step;const n=count,P=at(count++);if(solo!='voice'&&!($('over').checked&&backing))P.forEach((r,i)=>r[s]&&hit(i,next,r[s]));setTimeout(()=>{if(timer)cur={p:P,s};const q=64*($('song').checked&&order.length?order.length:1),h=$('head');if(h&&timer)h.style.left=(n%q)/q*100+'%';if(timer)cells.forEach(r=>r.forEach((c,x)=>c.classList.toggle('now',x==s)))},(next-ctx.currentTime)*1000);next+=15/$('bpm').value;step=(s+1)%16}}
 $('play').onclick=()=>{
-if(timer){solo='both';if(band){band.stop();band=null}if(recorder)recorder.stop();if(singing){singing.a.stop();singing.out.disconnect();singing=null}clearInterval(timer);timer=0;$('play').textContent='Play';cells.flat().forEach(c=>c.classList.remove('now'));return}
+if(timer){solo='both';only=null;if(band){band.stop();band=null}if(recorder)recorder.stop();if(singing){singing.a.stop();singing.out.disconnect();singing=null}clearInterval(timer);timer=0;$('play').textContent='Play';cells.flat().forEach(c=>c.classList.remove('now'));return}
 audio();
 ctx.resume();step=0;count=0;next=ctx.currentTime+.05;window.mark(next);singing=solo=='music'||!document.body.classList.contains('studio')?null:sing(next);if($('over').checked&&backing&&solo!='voice'){band=ctx.createBufferSource();band.buffer=backing;const mg=ctx.createGain();mg.gain.value=$('mvol').value;band.connect(mg);mg.connect(ctx.destination);band.start(next,startAt)}timer=setInterval(tick,25);$('play').textContent='Stop'};
 Object.keys(styles).forEach(n=>$('style').add(new Option(n)));
@@ -310,7 +311,7 @@ addEventListener('popstate',leave);$('open').onclick=()=>{if(timer)$('play').onc
 const mixer=document.createElement('div');mixer.style.cssText='display:flex;flex-wrap:wrap;gap:14px;width:100%';mixer.append($('vvol').parentNode,$('echo').parentNode,$('reverb').parentNode);$('ref').append(mixer);
 const oldBar=$('style2').closest('.bar');mixer.append($('style2').parentNode,$('noise').parentNode);oldBar.hidden=true;
 const tools=document.createElement('div');tools.style.cssText=mixer.style.cssText;
-tools.innerHTML='<button data-solo="voice">▶ Voice only</button><button data-solo="music">▶ Music only</button><button data-solo="both">▶ Both</button><label>Clear voice <select id="clarity"><option>Off</option><option selected>Light</option><option>Strong</option></select></label><label>Change voice <select id="changer"><option>Normal</option><option>Deep</option><option>Monster</option><option>High</option><option>Chipmunk</option><option>Robot</option></select></label>';
+tools.innerHTML='<button data-solo="both">▶ Both</button><label>Clear voice <select id="clarity"><option>Off</option><option selected>Light</option><option>Strong</option></select></label><label>Change voice <select id="changer"><option>Normal</option><option>Deep</option><option>Monster</option><option>High</option><option>Chipmunk</option><option>Robot</option></select></label>';
 $('ref').append(tools);
 const rack=document.createElement('fieldset');rack.style.width='100%';
 rack.innerHTML='<legend>Studio voice filters</legend><div style="display:flex;flex-wrap:wrap;gap:14px"><label>EQ low cut <input id="lowcut" type="range" min="60" max="250" step="10" value="90"></label><label>EQ brightness <input id="bright" type="range" min="-6" max="9" step="1" value="2"></label><label>Compressor <input id="comp" type="range" min="0" max="1" step="0.05" value="0.45"></label><label>De-esser <input id="deess" type="range" min="0" max="1" step="0.1" value="0.4"></label><label>Auto-Tune <select id="tune"><option>Off</option><option>Any note</option><option>C major / A minor</option><option>G major / E minor</option><option>F major / D minor</option></select></label></div>';
@@ -362,7 +363,14 @@ for(let k=0;k<300;k++){let m=0;for(let i=a+k*w;i<Math.min(z,a+(k+1)*w);i+=8)m=Ma
 return `<svg viewBox="0 0 300 10" preserveAspectRatio="none">${h}</svg>`}
 window.songView=t=>{stash();if(!recorder&&document.body.classList.contains('studio'))$('rec').textContent=takes[trk].buf?'Record again':'Record voice';if(!$('over').checked||!backing){if(!document.body.classList.contains('studio'))return false;
 t.innerHTML='<div class="row" style="--c:#3fc1c9"><b>Instrumental</b><span>Choose a song above</span></div><div class="row" style="--c:#ff4d4d"><b>Your voice</b><span>Then tap Record</span></div>';return true}const all=backing.duration,at=+$('move').value,A=+$('trimA').value,len=voice?Math.max(0,voice.duration-A-+$('trimB').value):0;$('moveO').value=at.toFixed(2)+'s';
-t.innerHTML=`<div id="line"><i id="head"></i></div><div class="row" style="--c:#3fc1c9"><b>Instrumental</b><span class="lane"><span class="clip">${wave(backing,0,all)}</span></span></div>${takes.map((x,i)=>{const n=x.buf?Math.max(0,x.buf.duration-x.a-x.b):0;return `<div class="row take${i==trk?' picked':''}" data-i="${i}" style="--c:${COL[i]}"><b>${i==trk?'● ':''}${NAMES[i]}</b><span class="lane" style="position:relative;display:block">${n?`<span class="clip" style="position:absolute;left:${x.move/all*100}%;width:${n/all*100}%;cursor:grab;touch-action:none">${wave(x.buf,+x.a,+x.a+n)}</span>`:' Tap the name, then Record'}</span></div>`}).join('')}`;
+t.innerHTML=`<div id="line"><i id="head"></i></div><div class="row" style="--c:#3fc1c9"><span class="tag"><b>Instrumental</b><button data-act="music" aria-label="Play music only">▶</button><button data-act="nosong" aria-label="Delete instrumental">🗑</button></span><span class="lane"><span class="clip">${wave(backing,0,all)}</span></span></div>${takes.map((x,i)=>{const n=x.buf?Math.max(0,x.buf.duration-x.a-x.b):0;return `<div class="row take${i==trk?' picked':''}" data-i="${i}" style="--c:${COL[i]}"><span class="tag"><b>${i==trk?'● ':''}${NAMES[i]}</b><button data-act="voice" aria-label="Play ${NAMES[i]} only">▶</button><button data-act="del" aria-label="Delete ${NAMES[i]}">🗑</button></span><span class="lane" style="position:relative;display:block">${n?`<span class="clip" style="position:absolute;left:${x.move/all*100}%;width:${n/all*100}%;cursor:grab;touch-action:none">${wave(x.buf,+x.a,+x.a+n)}</span>`:' Tap the name, then Record'}</span></div>`}).join('')}`;
+t.querySelectorAll('[data-act]').forEach(btn=>btn.onclick=async()=>{if(recorder)return;const act=btn.dataset.act,i=+(btn.closest('.take')||{dataset:{}}).dataset.i;
+if(act=='del'||act=='nosong'){if(btn.textContent=='🗑'){btn.textContent='Delete?';setTimeout(()=>btn.textContent='🗑',3000);return}
+if(timer)$('play').onclick();
+if(act=='del'){stash();takes[i]=blank();use(trk);await db('readwrite',a=>a.delete(KEY(i))).catch(()=>{});$('status').textContent=NAMES[i]+' deleted'}
+else{backing=null;stopAt=startAt=0;$('over').checked=false;$('refFile').value='';$('player').pause();$('player').removeAttribute('src');$('player').load();$('status').textContent='Instrumental deleted. Choose another song'}
+draw();return}
+if(timer)$('play').onclick();if(act=='voice'){stash();if(!takes[i].buf){$('status').textContent='Nothing recorded on '+NAMES[i];return}only=i;solo='voice'}else solo='music';$('play').onclick()});
 const pick=i=>{if(recorder)return;stash();trk=i;use(i)};
 t.querySelectorAll('.take').forEach(row=>{const i=+row.dataset.i;row.querySelector('b').onclick=()=>{if(timer&&!recorder)$('play').onclick();pick(i);draw()};
 const c=row.querySelector('.clip');if(c)c.onpointerdown=e=>{if(recorder)return;if(timer)$('play').onclick();pick(i);c.setPointerCapture(e.pointerId);const x=e.clientX,w=c.parentNode.getBoundingClientRect().width,was=+takes[i].move;let now=was;
