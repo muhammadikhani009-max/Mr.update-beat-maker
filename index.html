@@ -70,6 +70,7 @@ body.edit #timeline{display:none}
 #arrow{position:absolute;top:0;bottom:0;border-left:3px solid #f2b705;margin-left:-2px;color:#f2b705;font-weight:700;padding:0 4px;pointer-events:auto;touch-action:none;cursor:ew-resize;min-width:44px}
 #go{position:absolute;top:0;bottom:0;border-left:3px solid #f2b705;margin-left:-2px;color:#f2b705;font-weight:700;padding:0 4px;pointer-events:auto;touch-action:none;cursor:ew-resize;min-width:44px;display:flex;align-items:flex-end}
 body:not(.studio) #ref,body.studio #view,body.studio #open,body.edit #open{display:none}
+body:not(.studio) #rec{display:none}
 </style>
 </head>
 <body>
@@ -123,7 +124,7 @@ body:not(.studio) #ref,body.studio #view,body.studio #open,body.edit #open{displ
 <label><input id="write" type="checkbox"> Write notes while playing</label>
 </div>
 <div id="keys"></div>
-<div class="bar"><button id="forget">Remove sounds and voice</button></div>
+<div class="bar"><button id="forget">Remove saved sounds and voice</button></div>
 <div class="bar" id="fx">Sound effects:</div>
 <div id="grid"></div>
 </main>
@@ -198,8 +199,8 @@ function download(blob,name){const a=document.createElement('a');a.href=URL.crea
 $('saveSong').onclick=()=>download(new Blob([JSON.stringify(data())],{type:'application/json'}),'my-beat.json');
 $('openSong').onclick=()=>$('file').click();
 $('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(d.pat.length<7||!d.pat.every(r=>r.length==16))throw 0;arrange(d);pat=fix(d.pat);vol=names.map((_,i)=>d.vol[i]??.7);$('bpm').value=d.bpm;document.querySelectorAll('.head input').forEach((v,i)=>v.value=vol[i]);paint();save()}catch(x){$('openSong').textContent='Not a beat file'}e.target.value=''};
-$('wav').onclick=async()=>{audio();const live=ctx,len=15/$('bpm').value,rate=live.sampleRate,base=$('song').checked&&order.length?order.length*64:64,N=voice?Math.max(base,Math.ceil(voice.duration/len/16)*16):base,off=new OfflineAudioContext(1,Math.ceil((N*len+(voice?24*len:.6))*rate),rate);
-ctx=off;sing(0);for(let n=0;n<N;n++)at(n).forEach((r,i)=>r[n%16]&&hit(i,n*len,r[n%16]));ctx=live;
+$('wav').onclick=async()=>{audio();const live=ctx,len=15/$('bpm').value,rate=live.sampleRate,base=$('song').checked&&order.length?order.length*64:64,N=base,off=new OfflineAudioContext(1,Math.ceil((N*len+.6)*rate),rate);
+ctx=off;for(let n=0;n<N;n++)at(n).forEach((r,i)=>r[n%16]&&hit(i,n*len,r[n%16]));ctx=live;
 const d=(await off.startRendering()).getChannelData(0),peak=d.reduce((m,x)=>Math.max(m,Math.abs(x)),1),v=new DataView(new ArrayBuffer(44+d.length*2));
 const text=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
 text(0,'RIFF');v.setUint32(4,36+d.length*2,true);text(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);text(36,'data');v.setUint32(40,d.length*2,true);
@@ -268,7 +269,7 @@ function tick(){while(next<ctx.currentTime+.1){const s=step;const n=count,P=at(c
 $('play').onclick=()=>{
 if(timer){solo='both';if(band){band.stop();band=null}if(recorder)recorder.stop();if(singing){singing.a.stop();singing.out.disconnect();singing=null}clearInterval(timer);timer=0;$('play').textContent='Play';cells.flat().forEach(c=>c.classList.remove('now'));return}
 audio();
-ctx.resume();step=0;count=0;next=ctx.currentTime+.05;window.mark(next);singing=solo=='music'?null:sing(next);if($('over').checked&&backing&&solo!='voice'){band=ctx.createBufferSource();band.buffer=backing;const mg=ctx.createGain();mg.gain.value=$('mvol').value;band.connect(mg);mg.connect(ctx.destination);band.start(next,startAt)}timer=setInterval(tick,25);$('play').textContent='Stop'};
+ctx.resume();step=0;count=0;next=ctx.currentTime+.05;window.mark(next);singing=solo=='music'||!document.body.classList.contains('studio')?null:sing(next);if($('over').checked&&backing&&solo!='voice'){band=ctx.createBufferSource();band.buffer=backing;const mg=ctx.createGain();mg.gain.value=$('mvol').value;band.connect(mg);mg.connect(ctx.destination);band.start(next,startAt)}timer=setInterval(tick,25);$('play').textContent='Stop'};
 Object.keys(styles).forEach(n=>$('style').add(new Option(n)));
 $('style').onchange=e=>load(e.target.value);
 $('bpm').oninput=()=>{paint();save()};
@@ -293,6 +294,7 @@ function goBack(){if(history.state)history.back();else leave()}
 function leave(){if(timer)$('play').onclick();if(document.body.classList.contains('edit')){view(false);if(document.body.classList.contains('studio'))history.pushState(1,'')}else{document.body.classList.remove('studio');$('over').checked=false;$('back').hidden=true}draw()}
 addEventListener('popstate',leave);$('open').onclick=()=>{if(timer)$('play').onclick();document.body.classList.add('studio');if(!history.state)history.pushState(1,'');$('back').hidden=false;if(backing)$('over').checked=true;draw()};$('back').onclick=goBack;
 const mixer=document.createElement('div');mixer.style.cssText='display:flex;flex-wrap:wrap;gap:14px;width:100%';mixer.append($('vvol').parentNode,$('echo').parentNode,$('reverb').parentNode);$('ref').append(mixer);
+const oldBar=$('style2').closest('.bar');mixer.append($('style2').parentNode,$('noise').parentNode);oldBar.hidden=true;
 const tools=document.createElement('div');tools.style.cssText=mixer.style.cssText;
 tools.innerHTML='<button data-solo="voice">▶ Voice only</button><button data-solo="music">▶ Music only</button><button data-solo="both">▶ Both</button><label>Clear voice <select id="clarity"><option>Off</option><option selected>Light</option><option>Strong</option></select></label><label>Change voice <select id="changer"><option>Normal</option><option>Deep</option><option>Monster</option><option>High</option><option>Chipmunk</option><option>Robot</option></select></label>';
 $('ref').append(tools);
