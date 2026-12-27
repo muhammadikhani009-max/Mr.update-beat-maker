@@ -209,14 +209,22 @@ if(kind=='Robot'){for(let i=0;i<n;i++)y[i]=x[i]*Math.sin(2*Math.PI*60*i/b.sample
 else{const ratio={Deep:.8,Monster:.65,High:1.25,Chipmunk:1.6}[kind],G=2048,H=512,w=Float32Array.from({length:G},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/G));
 for(let p=0;p<n;p+=H)for(let i=0;i<G&&p+i<n;i++){const at=p+i*ratio,k=Math.floor(at);if(k+1<n)y[p+i]+=(x[k]+(x[k+1]-x[k])*(at-k))*w[i]/2}}
 morphed={src:b,kind,out};return out}
+let gated={};
+function clean(b){const kind=$('clarity').value;if(kind=='Off')return b;if(gated.src==b&&gated.kind==kind)return gated.out;
+const x=b.getChannelData(0),S=Math.round(b.sampleRate*.01),lv=[];for(let i=0;i<x.length;i+=S){let e=0,c=0;for(let k=i;k<Math.min(i+S,x.length);k++,c++)e+=x[k]*x[k];lv.push(Math.sqrt(e/c))}
+const floor=[...lv].sort((a,z)=>a-z)[lv.length*.1|0],th=Math.min(.08,Math.max(.008,floor*(kind=='Strong'?3.5:2))),low=kind=='Strong'?.08:.3,out=ctx.createBuffer(1,x.length,b.sampleRate),y=out.getChannelData(0),up=1-Math.exp(-1/(b.sampleRate*.003)),down=1-Math.exp(-1/(b.sampleRate*.08));
+let g=1;for(let i=0;i<x.length;i++){const n=i/S|0,want=Math.max(lv[n],lv[n+1]||0,lv[n-1]||0)>th?1:low;g+=(want-g)*(want>g?up:down);y[i]=x[i]*g}
+gated={src:b,kind,out};return out}
 function sing(t){
 if(!voice)return;const a=ctx.createBufferSource(),out=ctx.createGain(),d=ctx.createDelay(2),wet=ctx.createGain(),back=ctx.createGain();
-a.buffer=morph(voice);d.delayTime.value=60/$('bpm').value;wet.gain.value=$('echo').value;back.gain.value=$('echo').value*.8;
+a.buffer=morph(clean(voice));d.delayTime.value=60/$('bpm').value;wet.gain.value=$('echo').value;back.gain.value=$('echo').value*.8;
 const low=ctx.createBiquadFilter(),tone=ctx.createBiquadFilter(),comp=ctx.createDynamicsCompressor(),tail=ctx.createGain(),kind=$('style2').value;
 low.type='highpass';low.frequency.value=kind=='Radio'?400:90;
 if(kind=='Warm'){tone.type='lowshelf';tone.frequency.value=300;tone.gain.value=5}else if(kind=='Bright'){tone.type='highshelf';tone.frequency.value=4000;tone.gain.value=6}else if(kind=='Radio'){tone.type='lowpass';tone.frequency.value=3000}else{tone.type='peaking';tone.gain.value=0}
 comp.threshold.value=-24;comp.ratio.value=4;comp.attack.value=.005;comp.release.value=.2;tail.gain.value=$('vvol').value;
-a.connect(low);low.connect(tone);tone.connect(comp);comp.connect(tail);tail.connect(out);tail.connect(d);d.connect(wet);wet.connect(out);d.connect(back);back.connect(d);out.connect(ctx.destination);
+const mud=ctx.createBiquadFilter(),pres=ctx.createBiquadFilter(),amount={Off:0,Light:1,Strong:2}[$('clarity').value];
+mud.type=pres.type='peaking';mud.frequency.value=300;mud.gain.value=-3*amount;pres.frequency.value=3200;pres.gain.value=3*amount;
+a.connect(low);low.connect(mud);mud.connect(pres);pres.connect(tone);tone.connect(comp);comp.connect(tail);tail.connect(out);tail.connect(d);d.connect(wet);wet.connect(out);d.connect(back);back.connect(d);out.connect(ctx.destination);
 const room=ctx.createConvolver(),amt=ctx.createGain(),ir=ctx.createBuffer(2,ctx.sampleRate*2,ctx.sampleRate);
 for(let c=0;c<2;c++){const x=ir.getChannelData(c);for(let k=0;k<x.length;k++)x[k]=(Math.random()*2-1)*(1-k/x.length)**3}
 room.buffer=ir;amt.gain.value=$('reverb').value;tail.connect(room);room.connect(amt);amt.connect(out);const cut=+$('trimA').value+ +$('nudge').value;a.start(t+ +$('move').value,cut,Math.max(.01,a.buffer.duration-cut-+$('trimB').value));return {a,out}}
@@ -262,10 +270,10 @@ function leave(){if(timer)$('play').onclick();if(document.body.classList.contain
 addEventListener('popstate',leave);$('back').onclick=goBack;
 const mixer=document.createElement('div');mixer.style.cssText='display:flex;flex-wrap:wrap;gap:14px;width:100%';mixer.append($('vvol').parentNode,$('echo').parentNode,$('reverb').parentNode);$('ref').append(mixer);
 const tools=document.createElement('div');tools.style.cssText=mixer.style.cssText;
-tools.innerHTML='<button data-solo="voice">▶ Voice only</button><button data-solo="music">▶ Music only</button><button data-solo="both">▶ Both</button><label>Change voice <select id="changer"><option>Normal</option><option>Deep</option><option>Monster</option><option>High</option><option>Chipmunk</option><option>Robot</option></select></label>';
+tools.innerHTML='<button data-solo="voice">▶ Voice only</button><button data-solo="music">▶ Music only</button><button data-solo="both">▶ Both</button><label>Clear voice <select id="clarity"><option>Off</option><option selected>Light</option><option>Strong</option></select></label><label>Change voice <select id="changer"><option>Normal</option><option>Deep</option><option>Monster</option><option>High</option><option>Chipmunk</option><option>Robot</option></select></label>';
 $('ref').append(tools);
 tools.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(recorder)return;if(timer)$('play').onclick();if(b.dataset.solo=='voice'&&!voice){$('status').textContent='Record your voice first';return}solo=b.dataset.solo;$('play').onclick()});
-$('changer').onchange=()=>{if(timer&&!recorder)$('play').onclick()};
+$('clarity').onchange=$('changer').onchange=()=>{if(timer&&!recorder)$('play').onclick()};
 $('song').onchange=draw;
 $('refFile').onchange=e=>{const f=e.target.files[0];if(timer)$('play').onclick();backing=null;$('over').checked=false;if(f){$('player').src=URL.createObjectURL(f);$('over').checked=true;$('over').onchange()}};
 $('over').onchange=async()=>{if(timer)$('play').onclick();if(!$('over').checked){draw();return}const f=$('refFile').files[0];
