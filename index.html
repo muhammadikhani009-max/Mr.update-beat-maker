@@ -68,6 +68,7 @@ body.edit #timeline{display:none}
 #head{position:absolute;top:0;bottom:0;left:0;width:2px;background:var(--fg)}
 #ref{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:8px}
 #arrow{position:absolute;top:0;bottom:0;border-left:3px solid #f2b705;margin-left:-2px;color:#f2b705;font-weight:700;padding:0 4px;pointer-events:auto;touch-action:none;cursor:ew-resize;min-width:44px}
+#go{position:absolute;top:0;bottom:0;border-left:3px solid #f2b705;margin-left:-2px;color:#f2b705;font-weight:700;padding:0 4px;pointer-events:auto;touch-action:none;cursor:ew-resize;min-width:44px;display:flex;align-items:flex-end}
 </style>
 </head>
 <body>
@@ -76,6 +77,7 @@ body.edit #timeline{display:none}
 <button id="back" hidden>← Back</button>
 <button id="view">Edit beats and tools</button>
 <div id="ref"><label>Play a song from my device <input id="refFile" type="file" accept="audio/*"></label><audio id="player" controls></audio><button id="split">Separate voice and music</button><button id="getVoice" hidden>Download voice</button><button id="getMusic" hidden>Download music</button><span id="status"></span><label><input id="over" type="checkbox"> Sing over this song instead of the beat</label><label>Fix late voice <input id="nudge" type="range" min="0" max="0.5" step="0.02" value="0.1"></label><button id="mix">Export song + voice</button>
+<button id="reset">⟳ Reset song and voice</button>
 <fieldset style="width:100%"><legend>Trim a saved recording</legend>
 <input id="cutFile" type="file" accept="audio/*" aria-label="Recording to trim">
 <label>Start <input id="cutA" type="range" min="0" max="1" step="0.1" value="0"> <output id="cutAO">0:00</output></label>
@@ -247,7 +249,7 @@ mud.type=pres.type='peaking';mud.frequency.value=300;mud.gain.value=-3*amount;pr
 a.connect(low);low.connect(mud);mud.connect(pres);const air=ctx.createBiquadFilter();air.type='highshelf';air.frequency.value=6000;air.gain.value=+$('bright').value;pres.connect(air);air.connect(tone);tone.connect(comp);comp.connect(tail);tail.connect(out);tail.connect(d);d.connect(wet);wet.connect(out);d.connect(back);back.connect(d);out.connect(ctx.destination);
 const room=ctx.createConvolver(),amt=ctx.createGain(),ir=ctx.createBuffer(2,ctx.sampleRate*2,ctx.sampleRate);
 for(let c=0;c<2;c++){const x=ir.getChannelData(c);for(let k=0;k<x.length;k++)x[k]=(Math.random()*2-1)*(1-k/x.length)**3}
-room.buffer=ir;amt.gain.value=$('reverb').value;tail.connect(room);room.connect(amt);amt.connect(out);const cut=+$('trimA').value+ +$('nudge').value;a.start(t+ +$('move').value,cut,Math.max(.01,a.buffer.duration-cut-+$('trimB').value));return {a,out}}
+room.buffer=ir;amt.gain.value=$('reverb').value;tail.connect(room);room.connect(amt);amt.connect(out);const cut=+$('trimA').value+ +$('nudge').value;const skip=Math.max(0,($('over').checked&&backing?startAt:0)-$('move').value),end=a.buffer.duration-+$('trimB').value;a.start(t+Math.max(0,$('move').value-($('over').checked&&backing?startAt:0)),Math.min(cut+skip,a.buffer.duration),Math.max(.001,end-cut-skip));return {a,out}}
 $('rec').onclick=async()=>{
 if(recorder){recorder.stop();return}
 $('rec').disabled=true;
@@ -257,14 +259,14 @@ const parts=[],r=new MediaRecorder(mic);
 r.ondataavailable=e=>parts.push(e.data);
 r.onstop=async()=>{mic.getTracks().forEach(t=>t.stop());recorder=null;if(timer)$('play').onclick();
 try{const blob=new Blob(parts,{type:r.mimeType});voice=await ctx.decodeAudioData(await blob.arrayBuffer());const level=boost(voice);$('status').textContent=level>.005?'Voice recorded: '+voice.duration.toFixed(1)+' seconds':'Your microphone recorded silence';$('rec').textContent='Record again';draw();await keep('voice',blob)}catch(e){$('rec').textContent='Recording failed'}};
-voice=null;$('move').value=$('trimA').value=$('trimB').value=0;r.start();recorder=r;$('play').onclick();$('rec').textContent='Stop recording'}
+voice=null;$('trimA').value=$('trimB').value=0;$('move').value=$('over').checked&&backing?startAt:0;r.start();recorder=r;$('play').onclick();$('rec').textContent='Stop recording'}
 catch(e){$('rec').textContent='Microphone blocked'}
 $('rec').disabled=false};
 function tick(){while(next<ctx.currentTime+.1){const s=step;const n=count,P=at(count++);if(solo!='voice'&&!($('over').checked&&backing))P.forEach((r,i)=>r[s]&&hit(i,next,r[s]));setTimeout(()=>{if(timer)cur={p:P,s};const q=64*($('song').checked&&order.length?order.length:1),h=$('head');if(h&&timer)h.style.left=(n%q)/q*100+'%';if(timer)cells.forEach(r=>r.forEach((c,x)=>c.classList.toggle('now',x==s)))},(next-ctx.currentTime)*1000);next+=15/$('bpm').value;step=(s+1)%16}}
 $('play').onclick=()=>{
 if(timer){solo='both';if(band){band.stop();band=null}if(recorder)recorder.stop();if(singing){singing.a.stop();singing.out.disconnect();singing=null}clearInterval(timer);timer=0;$('play').textContent='Play';cells.flat().forEach(c=>c.classList.remove('now'));return}
 audio();
-ctx.resume();step=0;count=0;next=ctx.currentTime+.05;window.mark(next);singing=solo=='music'?null:sing(next);if($('over').checked&&backing&&solo!='voice'){band=ctx.createBufferSource();band.buffer=backing;const mg=ctx.createGain();mg.gain.value=$('mvol').value;band.connect(mg);mg.connect(ctx.destination);band.start(next)}timer=setInterval(tick,25);$('play').textContent='Stop'};
+ctx.resume();step=0;count=0;next=ctx.currentTime+.05;window.mark(next);singing=solo=='music'?null:sing(next);if($('over').checked&&backing&&solo!='voice'){band=ctx.createBufferSource();band.buffer=backing;const mg=ctx.createGain();mg.gain.value=$('mvol').value;band.connect(mg);mg.connect(ctx.destination);band.start(next,startAt)}timer=setInterval(tick,25);$('play').textContent='Stop'};
 Object.keys(styles).forEach(n=>$('style').add(new Option(n)));
 $('style').onchange=e=>load(e.target.value);
 $('bpm').oninput=()=>{paint();save()};
@@ -301,11 +303,11 @@ $('song').onchange=draw;
 $('refFile').onchange=e=>{const f=e.target.files[0];if(timer)$('play').onclick();backing=null;$('over').checked=false;if(f){$('player').src=URL.createObjectURL(f);$('over').checked=true;$('over').onchange()}};
 $('over').onchange=async()=>{if(timer)$('play').onclick();if(!$('over').checked){draw();return}const f=$('refFile').files[0];
 if(!f){$('over').checked=false;$('status').textContent='Choose a song first';return}
-$('player').pause();$('status').textContent='Loading song…';try{audio();backing=await ctx.decodeAudioData(await f.arrayBuffer());$('status').textContent='Ready to sing';if(!history.state)history.pushState(1,'');stopAt=backing.duration;view(false);draw()}catch(x){$('over').checked=false;$('status').textContent='Cannot read this song'}};
-let stopAt=0;
+$('player').pause();$('status').textContent='Loading song…';try{audio();backing=await ctx.decodeAudioData(await f.arrayBuffer());$('status').textContent='Ready to sing';if(!history.state)history.pushState(1,'');stopAt=backing.duration;startAt=0;$('move').max=backing.duration;view(false);draw()}catch(x){$('over').checked=false;$('status').textContent='Cannot read this song'}};
+let stopAt=0,startAt=0;
 $('mix').onclick=async()=>{if(!voice||!backing||!$('over').checked){$('status').textContent='Tick Sing over this song and record your voice first';return}
-$('status').textContent='Mixing…';const live=ctx,rate=live.sampleRate,off=new OfflineAudioContext(2,Math.ceil(stopAt*rate),rate);
-const b=off.createBufferSource(),g=off.createGain();b.buffer=backing;g.gain.value=$('mvol').value;b.connect(g);g.connect(off.destination);b.start(0);
+$('status').textContent='Mixing…';const live=ctx,rate=live.sampleRate,off=new OfflineAudioContext(2,Math.ceil((stopAt-startAt)*rate),rate);
+const b=off.createBufferSource(),g=off.createGain();b.buffer=backing;g.gain.value=$('mvol').value;b.connect(g);g.connect(off.destination);b.start(0,startAt);
 ctx=off;sing(0);ctx=live;const full=await off.startRendering(),skip=0,ch=[full.getChannelData(0).subarray(skip),full.getChannelData(1).subarray(skip)];
 let peak=1;for(const c of ch)for(const x of c)peak=Math.max(peak,Math.abs(x));for(const c of ch)for(let i=0;i<c.length;i++)c[i]/=peak;
 download(wavFile(ch,rate),'my-song.wav');$('status').textContent='Saved my-song.wav'};
@@ -344,12 +346,13 @@ window.songView=t=>{if(!$('over').checked||!backing)return false;const all=backi
 t.innerHTML=`<div id="line"><i id="head"></i></div><div class="row" style="--c:#3fc1c9"><b>Instrumental</b><span class="lane"><span class="clip">${wave(backing,0,all)}</span></span></div><div class="row" style="--c:#ff4d4d"><b>Your voice</b><span class="lane" style="position:relative;display:block">${len?`<span class="clip" id="vclip" style="position:absolute;left:${at/all*100}%;width:${len/all*100}%;cursor:grab;touch-action:none">${wave(voice,A,A+len)}</span>`:' Tap Record voice'}</span></div>`;
 const c=$('vclip');if(c&&len)c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);const x=e.clientX,w=c.parentNode.getBoundingClientRect().width,was=at;let now=at;
 c.onpointermove=m=>{now=Math.max(0,Math.min(all,was+(m.clientX-x)/w*all));c.style.left=now/all*100+'%'};c.onpointerup=()=>{if(timer)$('play').onclick();$('move').value=now;draw()}};
-const line=$('line'),ar=document.createElement('div');ar.id='arrow';ar.textContent='▼ STOP';ar.style.left=stopAt/all*100+'%';line.append(ar);
-ar.onpointerdown=e=>{ar.setPointerCapture(e.pointerId);if(timer)$('play').onclick();ar.onpointermove=m=>{const r=line.getBoundingClientRect();stopAt=Math.max(1,Math.min(all,(m.clientX-r.left)/r.width*all));ar.style.left=stopAt/all*100+'%';$('status').textContent='Song stops at '+clock(stopAt)};ar.onpointerup=()=>ar.onpointermove=null};
+const line=$('line'),ar=document.createElement('div');ar.id='arrow';ar.textContent='▼ STOP';ar.style.left=stopAt/all*100+'%';line.append(ar);const go=document.createElement('div');go.id='go';go.textContent='▼ START';go.style.left=startAt/all*100+'%';line.append(go);
+go.onpointerdown=e=>{go.setPointerCapture(e.pointerId);if(timer)$('play').onclick();go.onpointermove=m=>{const r=line.getBoundingClientRect();startAt=Math.max(0,Math.min(stopAt-1,(m.clientX-r.left)/r.width*all));go.style.left=startAt/all*100+'%';$('status').textContent='Song starts at '+clock(startAt)};go.onpointerup=()=>go.onpointermove=null};
+ar.onpointerdown=e=>{ar.setPointerCapture(e.pointerId);if(timer)$('play').onclick();ar.onpointermove=m=>{const r=line.getBoundingClientRect();stopAt=Math.max(startAt+1,Math.min(all,(m.clientX-r.left)/r.width*all));ar.style.left=stopAt/all*100+'%';$('status').textContent='Song stops at '+clock(stopAt)};ar.onpointerup=()=>ar.onpointermove=null};
 return true};
 const clock=v=>Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0');
 ['move','trimA','trimB'].forEach(i=>$(i).onchange=()=>{if(timer)$('play').onclick();draw()});
-function follow(){const h=$('head');if(timer&&backing&&$('over').checked&&ctx.currentTime-next0>=stopAt)$('play').onclick();if(timer&&h&&backing&&$('over').checked)h.style.left=Math.max(0,Math.min(100,(ctx.currentTime-next0)/backing.duration*100))+'%';requestAnimationFrame(follow)}
+function follow(){const h=$('head');if(timer&&backing&&$('over').checked&&ctx.currentTime-next0>=stopAt-startAt)$('play').onclick();if(timer&&h&&backing&&$('over').checked)h.style.left=Math.max(0,Math.min(100,(startAt+Math.max(0,ctx.currentTime-next0))/backing.duration*100))+'%';requestAnimationFrame(follow)}
 let next0=0;window.mark=t=>next0=t;requestAnimationFrame(follow);
 let clip,preview;
 const cutLabel=()=>{$('cutAO').value=clock($('cutA').value);$('cutBO').value=clock($('cutB').value)};
@@ -360,6 +363,11 @@ $('cutA').oninput=$('cutB').oninput=()=>{hush();cutLabel()};
 const range=()=>{const a=+$('cutA').value,z=+$('cutB').value;if(!clip){$('cutMsg').textContent='Choose a file first';return}if(z-a<.2){$('cutMsg').textContent='End must be after Start';return}return [a,z]};
 $('cutPlay').onclick=()=>{if(preview){hush();return}const r=range();if(!r)return;ctx.resume();preview=ctx.createBufferSource();preview.buffer=clip;preview.connect(ctx.destination);preview.onended=hush;preview.start(0,r[0],r[1]-r[0]);$('cutPlay').textContent='Stop listening'};
 $('cutSave').onclick=()=>{const r=range();if(!r)return;const i=Math.floor(r[0]*clip.sampleRate),j=Math.floor(r[1]*clip.sampleRate),ch=[];for(let c=0;c<clip.numberOfChannels;c++)ch.push(clip.getChannelData(c).subarray(i,j));download(wavFile(ch,clip.sampleRate),'trimmed.wav');$('cutMsg').textContent='Saved trimmed.wav'};
+let again;$('reset').onclick=async()=>{if(!again){again=true;$('reset').textContent='Tap again to reset';setTimeout(()=>{again=false;$('reset').textContent='⟳ Reset song and voice'},3000);return}
+again=false;$('reset').textContent='⟳ Reset song and voice';if(recorder)return;if(timer)$('play').onclick();
+backing=voice=null;stopAt=startAt=0;morphed={};gated={};tuned={};eased={};$('over').checked=false;$('refFile').value='';$('player').pause();$('player').removeAttribute('src');$('player').load();
+$('move').value=$('trimA').value=$('trimB').value=0;$('moveO').value='0s';$('rec').textContent='Record voice';$('back').hidden=true;
+await db('readwrite',a=>a.delete('voice')).catch(()=>{});$('status').textContent='Cleared. Choose a new song';draw()};
 showOrder();
 let kept;try{kept=localStorage.beat}catch(e){}
 load('Kidandali');
