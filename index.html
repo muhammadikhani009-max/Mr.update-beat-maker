@@ -105,7 +105,7 @@ body.edit #timeline{display:none}
 <label>Voice style <select id="style2"><option>Clean</option><option>Warm</option><option>Bright</option><option>Radio</option></select></label>
 <label>Voice volume <input id="vvol" type="range" min="0" max="2.5" step="0.1" value="1.2"></label>
 <label><input id="noise" type="checkbox" checked> Reduce noise</label>
-<label>Echo <input id="echo" type="range" min="0" max="0.7" step="0.05" value="0.35"></label>
+<label>Delay (echo) <input id="echo" type="range" min="0" max="0.7" step="0.05" value="0.35"></label>
 <label>Reverb <input id="reverb" type="range" min="0" max="0.8" step="0.05" value="0.25"></label>
 </div>
 <div class="bar">
@@ -215,16 +215,36 @@ const x=b.getChannelData(0),S=Math.round(b.sampleRate*.01),lv=[];for(let i=0;i<x
 const floor=[...lv].sort((a,z)=>a-z)[lv.length*.1|0],th=Math.min(.08,Math.max(.008,floor*(kind=='Strong'?3.5:2))),low=kind=='Strong'?.08:.3,out=ctx.createBuffer(1,x.length,b.sampleRate),y=out.getChannelData(0),up=1-Math.exp(-1/(b.sampleRate*.003)),down=1-Math.exp(-1/(b.sampleRate*.08));
 let g=1;for(let i=0;i<x.length;i++){const n=i/S|0,want=Math.max(lv[n],lv[n+1]||0,lv[n-1]||0)>th?1:low;g+=(want-g)*(want>g?up:down);y[i]=x[i]*g}
 gated={src:b,kind,out};return out}
+function tuneData(x,rate,scale){const D=4,W=512,H=512,low=new Float32Array(x.length/D|0);for(let i=0;i<low.length;i++)low[i]=(x[i*D]+x[i*D+1]+x[i*D+2]+x[i*D+3])/4;
+const r=rate/D,min=Math.floor(r/700),max=Math.ceil(r/75),per=[],ratio=[];
+for(let p=0;p<x.length;p+=H){const s=p/D|0;let best=0,lag=0;const c=[];for(let L=min;L<=max;L++){let a=0,e=1e-9,f=1e-9;for(let k=0;k<W&&s+k+L<low.length;k++){const u=low[s+k],v=low[s+k+L];a+=u*v;e+=u*u;f+=v*v}c[L]=a/Math.sqrt(e*f);if(c[L]>best)best=c[L]}
+if(best>.6)for(let L=min+1;L<max;L++)if(c[L]>best*.92&&c[L]>=c[L-1]&&c[L]>=c[L+1]){const d=c[L-1]-2*c[L]+c[L+1];lag=L+(d?.5*(c[L-1]-c[L+1])/d:0);break}
+if(!lag){per.push(0);ratio.push(1);continue}
+const midi=69+12*Math.log2(r/lag/440);let to=Math.round(midi);for(let k=1;k<4&&!scale.includes((to%12+12)%12);k++){const t=Math.round(midi)+(k%2?1:-1)*Math.ceil(k/2);if(scale.includes((t%12+12)%12))to=t}
+per.push(lag*D);ratio.push(2**((to-midi)/12))}
+const marks=[];for(let p=0;p<x.length;){const T=Math.round(per[p/H|0])||256;let m=p;if(per[p/H|0]){let top=-9;for(let k=Math.max(0,p-(T>>3));k<=p+(T>>3)&&k<x.length;k++)if(x[k]>top){top=x[k];m=k}}marks.push({m,T});p=Math.max(p+1,m+T)}
+const y=new Float32Array(x.length),sum=new Float32Array(x.length);
+for(let o=0,j=0;o<x.length;){while(j+1<marks.length&&Math.abs(marks[j+1].m-o)<=Math.abs(marks[j].m-o))j++;const {m,T}=marks[j],at=Math.round(o);
+for(let k=-T;k<T;k++){const a=at+k,b=m+k;if(a>=0&&a<x.length&&b>=0&&b<x.length){const w=.5+.5*Math.cos(Math.PI*k/T);y[a]+=x[b]*w;sum[a]+=w}}
+o+=T/(ratio[at/H|0]||1)}
+for(let i=0;i<y.length;i++)if(sum[i]>.001)y[i]/=sum[i];return y}
+function deessData(x,rate,amt){const y=new Float32Array(x.length),a=1-Math.exp(-2*Math.PI*5000/rate),fall=Math.exp(-1/(rate*.04));let lp=0,env=0;
+for(let i=0;i<x.length;i++){lp+=(x[i]-lp)*a;const h=x[i]-lp;env=Math.max(Math.abs(h),env*fall);const th=.12-.09*amt,g=env>th?Math.pow(th/env,amt):1;y[i]=lp+h*g}return y}
+let tuned={},eased={};
+function remake(cache,b,key,fn){if(cache.src==b&&cache.key==key)return cache.out;const out=ctx.createBuffer(1,b.length,b.sampleRate);out.getChannelData(0).set(fn(b.getChannelData(0),b.sampleRate));cache.src=b;cache.key=key;cache.out=out;return out}
+function studio(b){const k=$('tune').value,amt=+$('deess').value;
+if(k!='Off'){const scale={'Any note':[0,1,2,3,4,5,6,7,8,9,10,11],'C major / A minor':[0,2,4,5,7,9,11],'G major / E minor':[0,2,4,6,7,9,11],'F major / D minor':[0,2,4,5,7,9,10]}[k];b=remake(tuned,b,k,(x,r)=>tuneData(x,r,scale))}
+if(amt>0)b=remake(eased,b,amt,(x,r)=>deessData(x,r,amt));return b}
 function sing(t){
 if(!voice)return;const a=ctx.createBufferSource(),out=ctx.createGain(),d=ctx.createDelay(2),wet=ctx.createGain(),back=ctx.createGain();
-a.buffer=morph(clean(voice));d.delayTime.value=60/$('bpm').value;wet.gain.value=$('echo').value;back.gain.value=$('echo').value*.8;
+a.buffer=morph(studio(clean(voice)));d.delayTime.value=60/$('bpm').value;wet.gain.value=$('echo').value;back.gain.value=$('echo').value*.8;
 const low=ctx.createBiquadFilter(),tone=ctx.createBiquadFilter(),comp=ctx.createDynamicsCompressor(),tail=ctx.createGain(),kind=$('style2').value;
-low.type='highpass';low.frequency.value=kind=='Radio'?400:90;
+low.type='highpass';low.frequency.value=kind=='Radio'?400:+$('lowcut').value;
 if(kind=='Warm'){tone.type='lowshelf';tone.frequency.value=300;tone.gain.value=5}else if(kind=='Bright'){tone.type='highshelf';tone.frequency.value=4000;tone.gain.value=6}else if(kind=='Radio'){tone.type='lowpass';tone.frequency.value=3000}else{tone.type='peaking';tone.gain.value=0}
-comp.threshold.value=-24;comp.ratio.value=4;comp.attack.value=.005;comp.release.value=.2;tail.gain.value=$('vvol').value;
+comp.threshold.value=-24;comp.ratio.value=1+7*$('comp').value;comp.attack.value=.005;comp.release.value=.2;tail.gain.value=$('vvol').value;
 const mud=ctx.createBiquadFilter(),pres=ctx.createBiquadFilter(),amount={Off:0,Light:1,Strong:2}[$('clarity').value];
 mud.type=pres.type='peaking';mud.frequency.value=300;mud.gain.value=-3*amount;pres.frequency.value=3200;pres.gain.value=3*amount;
-a.connect(low);low.connect(mud);mud.connect(pres);pres.connect(tone);tone.connect(comp);comp.connect(tail);tail.connect(out);tail.connect(d);d.connect(wet);wet.connect(out);d.connect(back);back.connect(d);out.connect(ctx.destination);
+a.connect(low);low.connect(mud);mud.connect(pres);const air=ctx.createBiquadFilter();air.type='highshelf';air.frequency.value=6000;air.gain.value=+$('bright').value;pres.connect(air);air.connect(tone);tone.connect(comp);comp.connect(tail);tail.connect(out);tail.connect(d);d.connect(wet);wet.connect(out);d.connect(back);back.connect(d);out.connect(ctx.destination);
 const room=ctx.createConvolver(),amt=ctx.createGain(),ir=ctx.createBuffer(2,ctx.sampleRate*2,ctx.sampleRate);
 for(let c=0;c<2;c++){const x=ir.getChannelData(c);for(let k=0;k<x.length;k++)x[k]=(Math.random()*2-1)*(1-k/x.length)**3}
 room.buffer=ir;amt.gain.value=$('reverb').value;tail.connect(room);room.connect(amt);amt.connect(out);const cut=+$('trimA').value+ +$('nudge').value;a.start(t+ +$('move').value,cut,Math.max(.01,a.buffer.duration-cut-+$('trimB').value));return {a,out}}
@@ -272,6 +292,9 @@ const mixer=document.createElement('div');mixer.style.cssText='display:flex;flex
 const tools=document.createElement('div');tools.style.cssText=mixer.style.cssText;
 tools.innerHTML='<button data-solo="voice">▶ Voice only</button><button data-solo="music">▶ Music only</button><button data-solo="both">▶ Both</button><label>Clear voice <select id="clarity"><option>Off</option><option selected>Light</option><option>Strong</option></select></label><label>Change voice <select id="changer"><option>Normal</option><option>Deep</option><option>Monster</option><option>High</option><option>Chipmunk</option><option>Robot</option></select></label>';
 $('ref').append(tools);
+const rack=document.createElement('fieldset');rack.style.width='100%';
+rack.innerHTML='<legend>Studio voice filters</legend><div style="display:flex;flex-wrap:wrap;gap:14px"><label>EQ low cut <input id="lowcut" type="range" min="60" max="250" step="10" value="90"></label><label>EQ brightness <input id="bright" type="range" min="-6" max="9" step="1" value="2"></label><label>Compressor <input id="comp" type="range" min="0" max="1" step="0.05" value="0.45"></label><label>De-esser <input id="deess" type="range" min="0" max="1" step="0.1" value="0.4"></label><label>Auto-Tune <select id="tune"><option>Off</option><option>Any note</option><option>C major / A minor</option><option>G major / E minor</option><option>F major / D minor</option></select></label></div>';
+$('ref').append(rack);rack.onchange=()=>{if(timer&&!recorder)$('play').onclick()};
 tools.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(recorder)return;if(timer)$('play').onclick();if(b.dataset.solo=='voice'&&!voice){$('status').textContent='Record your voice first';return}solo=b.dataset.solo;$('play').onclick()});
 $('clarity').onchange=$('changer').onchange=()=>{if(timer&&!recorder)$('play').onclick()};
 $('song').onchange=draw;
