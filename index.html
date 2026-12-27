@@ -403,6 +403,10 @@ await db('readwrite',a=>['voice','voice1','voice2','voice3'].map(k=>a.delete(k))
 const vv=window.visualViewport;
 function centre(){if(!vv)return;const st=document.documentElement.style;st.setProperty('--seen',(vv.width-32)+'px');st.setProperty('--shift',Math.max(0,Math.min(vv.pageLeft,document.documentElement.clientWidth-vv.width))+'px')}
 if(vv){vv.addEventListener('resize',centre);vv.addEventListener('scroll',centre);addEventListener('scroll',centre);centre()}
+const PCT=['lowcut','bright','comp','deess','echo','reverb','vvol','mvol'];
+function pct(){PCT.forEach(id=>{const e=$(id),o=$(id+'P');if(o)o.value=Math.round((e.value-e.min)/(e.max-e.min)*100)+'%'})}
+PCT.forEach(id=>{const e=$(id),o=document.createElement('output');o.id=id+'P';e.step=id=='lowcut'?1:id=='bright'?.1:.01;e.after(' ',o);e.addEventListener('input',pct)});
+const oldView=window.songView;window.songView=t=>{const r=oldView&&oldView(t);pct();return r};pct();
 showOrder();
 let kept;try{kept=localStorage.beat}catch(e){}
 load('Kidandali');
